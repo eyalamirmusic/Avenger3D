@@ -1,0 +1,32 @@
+shot,panel,x,y,w,h,take,quarterTurns,mirror,zoom,panX,panY,start,end,notes
+011,2,718,2,557,713,keys/sofa-front-left-canted,0,0,1.00,0.000,0.000,,,widest use
+016,1,940,13,329,328,keys/sofa-front-left-canted,3,0,1.37,0.014,-0.133,,,90 ccw return of 011.2; fitted
+017,1,940,13,329,328,keys/sofa-front-left-canted,3,0,1.37,0.014,-0.133,,,continues 016.1
+018,2,940,13,329,328,keys/sofa-front-left-canted,3,0,1.37,0.014,-0.133,,,continues 017.1; rect corrected by 1 px
+019,2,102,0,418,720,keys/crossed-hands-front,0,0,1.00,0.000,0.000,,,
+021,1,1,0,769,720,keys/hands-high-front,0,0,1.00,0.000,0.000,,,
+022,2,1,0,769,720,keys/hands-high-front,0,0,1.00,0.000,0.000,,,continues 021.1
+023,2,1,0,769,720,keys/hands-high-front,0,0,1.00,0.000,0.000,,,continues 022.2
+025,1,5,33,679,658,keys/side-right-face-to-camera,0,0,1.00,-0.040,-0.002,,,
+029,1,0,0,446,720,keys/high-front-left,0,0,1.00,0.000,0.000,,,widest use
+030,1,0,0,446,461,keys/high-front-left,0,0,1.56,0.000,-0.180,,,top 64 percent of 029.1
+031,1,0,0,446,461,keys/high-front-left,0,0,1.56,0.000,-0.180,,,continues 030.1
+035,2,741,10,534,705,keys/side-right-face-to-camera,1,0,1.35,0.055,0.130,,,90 cw return of 025.1; fitted
+037,2,7,6,818,698,keys/front-high,0,0,1.00,-0.075,0.000,,,tallest use
+038,2,7,6,818,698,keys/front-high,0,0,1.00,-0.075,0.000,,,continues 037.2
+039,1,7,9,1266,274,keys/front-high,0,0,1.24,0.000,0.334,,,strip of the same camera; new footage; fitted
+053,7,1115,376,153,333,keys/hands-bass-end-high,0,0,1.00,0.000,0.000,,,shown upright: not a 90 ccw picture
+063,2,7,9,397,706,keys/treble-end-canted,0,0,1.00,0.000,0.000,,,near the 092.3 camera with about 29 deg more roll
+066,1,0,0,1280,720,keys/hands-top-down,0,0,1.00,0.000,0.000,,,vocalist inset 066.2 lies on top
+079,1,567,3,713,710,keys/front-right-bent-over,0,0,1.00,0.000,0.000,,,
+085,1,124,2,651,367,keys/hands-synth-knobs-dark,0,0,1.00,0.000,0.000,,,
+090,1,3,89,706,567,keys/back-right-high,0,0,1.00,0.000,0.000,,,
+092,3,7,354,622,350,keys/treble-end-face-by-keys,0,0,1.00,0.000,0.000,,,
+093,4,7,354,625,350,keys/treble-end-face-by-keys,0,0,1.00,0.002,0.000,,,upper right hidden by 093.3
+109,1,5,6,445,704,keys/front-right-canted,0,0,1.00,0.000,0.000,,,widest use
+115,4,6,152,351,555,keys/front-right-canted,0,0,1.00,0.000,-0.001,,,same window as 109.1 at 0.79 scale; fitted
+121,4,414,531,324,182,keys/arms-from-below,0,0,1.00,0.000,0.000,,,
+122,3,414,531,324,182,keys/arms-from-below,0,0,1.00,0.000,0.000,,,continues 121.4; rect corrected by 1 px
+123,2,485,8,355,707,keys/sofa-front-standing,0,0,1.10,-0.029,0.046,,,fitted; shows the lowest part
+127,1,486,8,784,444,keys/sofa-front-standing,0,0,3.17,0.000,0.108,,,fitted; hands close-up
+130,1,0,5,477,711,keys/sofa-front-standing,0,0,1.24,0.004,-0.096,,,fitted; fades to black 170.62 to 170.92

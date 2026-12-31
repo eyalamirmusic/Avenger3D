@@ -12,7 +12,7 @@ the track. `CLAUDE.md` and `docs/claude/*.md` describe the code; this file is on
 ## Where everything is
 
 - **Code:** `github.com/eyalamirmusic/Avenger3D` (public), branch `main`. No CI yet.
-- **Reference (not in git):** `reference/`: the video (`source/video.mp4`), frames, `shots.csv`,
+- **Reference (pictures, sound and video in Git LFS):** `reference/`: the video (`source/video.mp4`), frames, `shots.csv`,
   `panels.csv` and `storyboard/`. Helper scripts are in `.tools/` (ignored by git).
 - **Builds:** `studio:Code/Avenger3D` (Mac), `win:C:/Code/Avenger3D` with
   `win:C:/Build/Avenger3D`, and the sources only on `linux:Code/Avenger3D`.

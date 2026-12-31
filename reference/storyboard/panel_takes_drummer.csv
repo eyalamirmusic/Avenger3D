@@ -1,0 +1,56 @@
+shot,panel,x,y,w,h,take,quarterTurns,mirror,zoom,panX,panY,start,end,notes
+004,1,19,16,668,376,drummer/kick-pedal-low-linkage,0,0,1.00,0.000,0.000,,,native frame reference
+005,1,19,16,668,376,drummer/kick-pedal-low-linkage,0,0,1.00,0.000,0.000,,,continues 004
+008,1,0,0,1280,720,drummer/kick-pedal-low-linkage,0,0,1.02,-0.012,0.004,,,base layer; lighten style guitar inset on top at lower right
+010,1,0,0,1280,720,drummer/kit-head-height-front-left,0,0,1.00,0.000,0.000,,,native frame reference
+014,1,193,0,883,709,drummer/kit-head-height-front-left,0,0,1.06,0.000,-0.028,,,sides cropped
+018,1,280,2,434,333,drummer/kit-head-height-front-left,0,0,2.04,0.151,0.194,,,crop on splash and hi-hat
+019,3,635,382,584,336,drummer/kit-head-height-front-left,0,0,2.04,0.161,0.196,,,crop on splash and hi-hat
+022,1,816,5,389,390,drummer/hihat-foot-high,0,0,1.00,0.000,0.000,,,only a square crop is ever seen; native sides unknown
+023,1,816,5,389,390,drummer/hihat-foot-high,0,0,1.00,0.000,0.000,,,rect corrected to match 022; continues 022
+024,1,0,0,1280,720,drummer/cymbal-tap-blue-shirt,0,0,1.00,0.000,0.000,,,native frame reference
+025,2,693,0,584,715,drummer/cymbal-tap-blue-shirt,0,0,1.44,-0.098,0.154,,,crop on cymbal
+027,1,0,0,419,720,drummer/snare-side-low-portrait,1,0,1.03,0.022,-0.014,,,native is a 16:9 frame with the camera on its side
+033,2,741,5,534,706,drummer/snare-side-low-portrait,1,0,1.43,-0.090,0.150,,,crop on snare
+036,1,7,190,699,373,drummer/snare-side-low-portrait,1,0,1.43,-0.055,0.150,,,crop on snare rim
+041,2,873,6,396,704,drummer/snare-side-low-portrait,1,0,1.00,0.000,0.000,,,native frame reference; full frame turned 90 cw
+044,1,0,0,1280,720,drummer/snare-overhead-front,0,0,1.00,0.000,0.000,,,native frame reference
+046,3,873,8,396,704,drummer/snare-overhead-front,1,0,1.00,0.000,0.000,,,full frame turned 90 cw
+048,1,7,5,324,183,drummer/snare-canted-from-right,0,0,1.00,0.000,0.000,,,native frame reference; camera on its side so world up points upper left
+052,1,105,4,510,707,drummer/snare-canted-from-right,1,0,1.00,0.110,0.000,,,turned 90 cw
+053,5,635,378,246,340,drummer/snare-canted-from-right,1,0,1.00,0.110,0.000,,,turned 90 cw; same window as 052
+054,2,8,6,507,703,drummer/snare-canted-from-right,1,0,1.00,0.110,0.000,,,turned 90 cw; same window as 052
+058,2,0,0,1280,720,drummer/kit-high-side-left,0,0,1.00,0.000,0.000,,,opaque singer inset covers 0 0 280 449
+060,2,420,240,447,251,drummer/kit-high-side-left,0,0,1.00,0.000,0.000,,,full frame
+062,2,422,118,854,480,drummer/kit-high-side-left,0,0,1.00,0.000,0.000,,,native frame reference
+065,3,7,308,493,405,drummer/kit-high-side-left,0,0,1.85,-0.094,0.230,,,crop on snare
+067,1,0,0,1280,720,drummer/torso-over-hihat,0,0,1.00,0.000,0.000,,,full frame
+069,1,0,0,1280,720,drummer/torso-over-hihat,0,0,1.00,0.000,0.000,,,full frame
+071,1,580,9,691,389,drummer/torso-over-hihat,0,0,1.00,0.000,0.000,,,full frame
+072,1,0,0,1280,720,drummer/torso-over-hihat,0,0,1.00,0.000,0.000,,,native frame reference
+075,2,9,392,571,321,drummer/torso-over-hihat,0,0,1.00,0.000,0.000,,,full frame
+082,2,8,242,839,472,drummer/kit-high-front,0,0,1.00,0.000,0.000,,,full frame
+084,2,6,231,839,472,drummer/kit-high-front,0,0,1.00,0.000,0.000,,,full frame; rect 11 px higher than 082
+086,2,0,0,1280,720,drummer/kit-high-front,0,0,1.00,0.000,0.000,,,native frame reference; inset wiped off 107.24 to 107.72; keys panel of 087 already on top at 107.80
+089,1,128,72,1024,576,drummer/snare-toms-over-right-shoulder,0,0,1.00,0.000,0.000,,,native frame reference
+093,3,444,135,419,445,drummer/snare-toms-over-right-shoulder,0,0,1.29,-0.176,-0.065,,,opaque on top of the 092 grid
+096,3,673,320,603,398,drummer/snare-edge-low-left,0,0,1.00,0.000,0.000,,,single use; native sides unknown
+099,4,14,471,418,245,drummer/kick-pedal-under-snare,0,0,1.00,0.000,0.000,,,native frame reference
+100,4,14,471,418,245,drummer/kick-pedal-under-snare,0,0,1.00,0.000,0.000,,,continues 099
+102,1,859,5,413,328,drummer/snare-overhead-side-left,0,0,1.00,0.000,0.000,,,only this crop is ever seen; native sides unknown
+103,2,859,5,413,328,drummer/snare-overhead-side-left,0,0,1.00,0.000,0.000,,,continues 102
+104,2,859,5,413,328,drummer/snare-overhead-side-left,0,0,1.00,0.000,0.000,,,rect harmonised; continues 103
+105,3,859,5,413,328,drummer/snare-overhead-side-left,0,0,1.00,0.000,0.000,,,continues 104
+106,3,859,5,413,328,drummer/snare-overhead-side-left,0,0,1.00,0.000,0.000,,,rect harmonised; continues 105
+106,4,18,358,621,349,drummer/toms-low-front-left,0,0,1.00,0.000,0.000,,,native frame reference
+107,3,859,5,413,328,drummer/snare-overhead-side-left,0,0,1.00,0.000,0.000,,,rect corrected from x 848; continues 106
+107,4,18,358,621,349,drummer/toms-low-front-left,0,0,1.00,0.000,0.000,,,continues 106
+112,1,7,119,862,485,drummer/kit-high-front-left,0,0,1.00,0.000,0.000,,,full frame
+115,5,372,294,436,416,drummer/kit-high-front-left,0,0,1.00,-0.205,0.000,,,left 59 percent of the frame
+116,2,754,15,485,705,drummer/kit-high-front-left,1,0,1.00,-0.091,0.000,,,turned 90 cw; left 82 percent of the frame
+119,3,15,274,747,434,drummer/kit-high-front-left,0,0,1.00,-0.015,0.000,,,left 97 percent of the frame
+121,1,6,9,885,513,drummer/kit-high-front-left,0,0,1.00,-0.015,0.000,,,left 97 percent of the frame
+122,1,6,9,885,513,drummer/kit-high-front-left,0,0,1.00,-0.015,0.000,,,continues 121
+125,1,489,6,786,442,drummer/kit-high-front-left,0,0,1.00,0.000,0.000,,,native frame reference; darker exposure
+126,1,489,6,786,442,drummer/kit-high-front-left,0,0,1.00,0.000,0.000,,,continues 125
+129,5,12,450,427,262,drummer/kit-high-front-left,0,0,1.08,-0.075,0.037,,,right side cropped

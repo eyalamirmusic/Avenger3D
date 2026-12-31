@@ -1,0 +1,33 @@
+shot,panel,x,y,w,h,take,quarterTurns,mirror,zoom,panX,panY,start,end,notes
+011,1,9,143,695,455,bassist/low-from-bridge,0,0,1.00,0.000,0.000,,,reference use; pan inside native unknown
+015,1,5,342,638,372,bassist/low-from-bridge,0,0,1.69,0.145,-0.045,,,fitted to 011
+016,2,5,342,638,372,bassist/low-from-bridge,0,0,1.69,0.145,-0.045,,,same picture as 015; rect corrected by 1 px
+017,2,5,342,638,372,bassist/low-from-bridge,0,0,1.69,0.145,-0.045,,,same picture as 015
+018,3,5,342,638,372,bassist/low-from-bridge,0,0,1.69,0.145,-0.045,,,same picture as 015
+026,1,0,0,1280,720,bassist/pickups-ecu-piano,0,0,1.00,0.000,0.000,,,full native frame
+030,3,88,463,264,251,bassist/pickups-ecu-piano,0,0,1.02,-0.205,0.000,,,left part of native at full height; fitted
+031,3,88,463,264,251,bassist/pickups-ecu-piano,0,0,1.02,-0.205,0.000,,,continues 030
+038,3,840,263,430,452,bassist/pickups-ecu-piano,3,0,1.03,-0.210,0.000,,,shown 90 ccw; fitted to 026
+045,1,0,0,1280,720,bassist/overhead,0,0,1.00,0.000,0.000,,,full native frame
+046,2,464,11,395,702,bassist/overhead,1,0,1.00,0.000,0.000,,,whole native frame turned 90 cw
+053,3,8,3,399,708,bassist/standing-sunglasses,1,0,1.00,0.000,0.000,,,native assumed shot with the camera on its side; quarterTurns 1 shows him upright
+061,1,6,6,960,538,bassist/seated-front,0,0,1.00,0.000,0.000,,,full native frame; singer panel 2 covers x>=593 y>=331
+068,1,0,0,1280,720,bassist/from-headstock,0,0,1.00,0.000,0.000,,,full native frame
+075,3,769,390,504,327,bassist/from-headstock,0,0,1.35,0.010,0.120,,,crop of 068; fitted; face is above the crop
+081,1,256,7,373,361,bassist/profile-sofa,0,0,1.00,0.000,0.000,,,only use; pan inside native unknown
+088,1,671,2,607,342,bassist/seated-by-amp,0,0,1.00,0.000,0.000,,,full native frame; camera on its side
+092,4,799,362,326,353,bassist/seated-by-amp,0,0,1.02,-0.240,0.000,,,left half of native; fitted
+093,5,798,362,327,353,bassist/seated-by-amp,0,0,1.02,-0.240,0.000,,,continues 092; panel 3 covers a 65 px strip at the top
+097,1,11,5,424,459,bassist/standing-walk,0,0,1.00,0.000,0.000,,,static camera; pan inside native unknown
+098,1,11,5,424,459,bassist/standing-walk,0,0,1.00,0.000,0.000,,,continues 097; width corrected by 1 px
+099,1,11,5,424,459,bassist/standing-walk,0,0,1.00,0.000,0.000,,,continues 098; width corrected by 1 px
+100,1,11,5,424,459,bassist/standing-walk,0,0,1.00,0.000,0.000,,,continues 099; walks out at right
+103,1,571,9,280,335,bassist/plucking-ecu,0,0,1.00,0.000,0.000,,,pan inside native unknown
+104,1,571,9,280,335,bassist/plucking-ecu,0,0,1.00,0.000,0.000,,,continues 103
+105,2,571,9,280,335,bassist/plucking-ecu,0,0,1.00,0.000,0.000,,,continues 104
+106,2,571,9,280,335,bassist/plucking-ecu,0,0,1.00,0.000,0.000,134.32,134.84,hidden cut; vocalist after 134.84 in 576 5 268 342
+110,1,13,5,425,711,bassist/on-piano-stool,1,0,1.00,0.000,0.000,,,native assumed shot with the camera on its side; quarterTurns 1 shows him upright
+115,3,846,3,424,713,bassist/on-piano-stool,1,0,1.00,0.000,0.000,,,rect corrected from 846 0 424 720; same picture as 110
+120,2,461,5,424,708,bassist/on-piano-stool,1,0,1.00,0.000,0.000,,,same picture as 110; fitted
+125,3,629,454,487,260,bassist/seated-by-amp,1,0,1.00,-0.140,0.000,,,crop of 088 turned 90 cw; fitted
+129,3,936,27,343,633,bassist/seated-by-amp,0,0,1.02,-0.140,0.000,,,same crop as 125 unturned; fitted to 088

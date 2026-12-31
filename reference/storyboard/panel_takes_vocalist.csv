@@ -1,0 +1,97 @@
+shot,panel,x,y,w,h,take,quarterTurns,mirror,zoom,panX,panY,start,end,notes
+027,2,455,4,825,716,vocalist/profile-left-low,0,0,1.00,0.000,0.000,,,
+028,2,455,4,825,716,vocalist/profile-left-low,0,0,1.00,0.000,0.000,,,
+029,2,455,4,825,716,vocalist/profile-left-low,0,0,1.00,0.000,0.000,,,
+030,2,455,4,825,716,vocalist/profile-left-low,0,0,1.00,0.000,0.000,,,
+032,1,0,0,1280,720,vocalist/face-three-quarter-right-tablet,0,0,1.00,0.000,0.000,,,
+033,1,8,39,727,645,vocalist/profile-right-tablet,0,0,1.00,-0.183,0.001,,,tablet is just outside the crop
+034,1,0,0,1280,720,vocalist/face-three-quarter-right-tablet,0,0,1.00,0.000,0.000,,,full frame; 719 height was noise
+035,1,8,39,727,645,vocalist/profile-right-tablet,0,0,1.00,-0.183,0.001,,,
+036,2,715,9,556,695,vocalist/face-three-quarter-right-tablet,0,1,1.04,0.270,-0.005,,,
+037,1,929,11,242,244,vocalist/profile-left-low,0,0,2.92,-0.138,-0.017,,,same scale as 027; small crop on nose and mouth
+038,1,929,11,242,244,vocalist/profile-left-low,0,0,2.92,-0.138,-0.017,,,as 037
+039,2,5,292,1270,415,vocalist/face-three-quarter-right-tablet,0,0,1.00,0.001,-0.178,,,
+040,1,0,0,1280,720,vocalist/profile-right-tablet,0,0,1.00,0.000,0.000,,,
+041,1,4,1,858,714,vocalist/face-three-quarter-right-tablet,0,0,1.00,0.162,0.001,,,
+042,1,4,1,858,714,vocalist/face-three-quarter-right-tablet,0,0,1.00,0.162,0.001,,,
+043,1,939,17,326,269,vocalist/face-three-quarter-right-tablet,0,0,1.84,0.306,-0.067,,53.80,rect corrected; blind wipe out 53.28 to 53.80
+047,1,10,5,318,183,vocalist/profile-right-chin-up-red,0,0,1.00,0.000,0.000,,,
+047,3,9,198,320,512,vocalist/face-three-quarter-right-red,0,0,1.21,-0.082,-0.083,,,
+048,3,9,198,320,512,vocalist/face-three-quarter-right-red,0,0,1.21,-0.082,-0.083,,,
+049,1,733,3,542,710,vocalist/face-three-quarter-left-spotlit,0,0,1.00,-0.109,0.000,,,post mask: oval vignette with warm amber grade
+050,2,733,3,542,710,vocalist/face-three-quarter-left-spotlit,0,0,1.00,-0.109,0.000,,,post mask: oval vignette with warm amber grade
+051,2,733,3,542,710,vocalist/face-three-quarter-left-spotlit,0,0,1.00,-0.109,0.000,,,post mask: oval vignette with warm amber grade
+052,2,733,3,542,710,vocalist/face-three-quarter-left-spotlit,0,0,1.00,-0.109,0.000,,,post mask: oval vignette with warm amber grade
+053,4,417,373,211,341,vocalist/face-ecu-bleached,0,0,1.00,0.000,0.000,,,strong overexposure; possible crop of face-three-quarter-right-tablet
+054,1,516,24,764,555,vocalist/face-three-quarter-left-spotlit,0,0,1.00,0.012,0.000,,,rect corrected; post mask: feathered dark ellipse
+055,1,698,7,578,426,vocalist/profile-left-canted-red,0,0,1.00,0.000,0.000,,,
+055,2,15,239,676,475,vocalist/face-three-quarter-right-red,0,0,1.00,0.000,0.000,,,
+056,1,126,5,391,219,vocalist/face-three-quarter-left-spotlit,0,1,1.00,0.000,0.000,,,post mask: feathered dark ellipse
+057,1,126,5,391,219,vocalist/face-three-quarter-left-spotlit,0,1,1.00,0.000,0.000,,,post mask: feathered dark ellipse
+057,2,698,7,578,426,vocalist/profile-left-canted-red,0,0,1.00,0.000,0.000,,,
+057,3,15,239,676,475,vocalist/face-three-quarter-right-red,0,0,1.00,0.000,0.000,,,
+058,1,0,0,280,449,vocalist/face-three-quarter-left-spotlit,0,0,1.04,-0.070,0.019,,,post mask: dark cap over the top; brighter
+059,2,874,7,397,706,vocalist/face-low-tablet-warrior,0,0,1.00,0.000,0.000,,,
+060,3,874,7,397,706,vocalist/face-low-tablet-warrior,0,0,1.00,0.000,0.000,,,
+061,2,593,331,679,382,vocalist/canted-upturned-tablet-sky,0,1,1.00,0.000,0.000,,,
+062,1,12,2,401,713,vocalist/face-low-tablet-warrior,0,1,1.01,0.001,0.003,,,
+063,3,726,498,221,213,vocalist/canted-upturned-tablet-sky,0,0,1.94,0.224,-0.030,,,
+064,1,563,16,707,511,vocalist/face-low-tablet-warrior,0,1,2.48,0.000,-0.291,,,
+065,1,947,7,326,439,vocalist/canted-upturned-tablet-sky,3,0,4.02,0.074,-0.035,,,shown 90 deg counter-clockwise; not mirrored; very soft
+066,2,572,322,240,396,vocalist/face-low-tablet-warrior,0,1,3.40,0.056,-0.279,,,
+073,1,0,0,1280,720,vocalist/front-slim-mic-left,0,0,1.00,0.000,0.000,,,
+075,1,316,6,670,377,vocalist/front-slim-mic-right,0,0,1.00,0.000,0.000,,,
+079,2,6,144,558,570,vocalist/front-banner-gaze-right,0,0,1.00,0.000,0.000,,,
+080,1,853,10,419,364,vocalist/face-ecu-three-quarter-left,0,0,1.00,0.000,0.000,,,
+081,2,853,10,419,364,vocalist/face-ecu-three-quarter-left,0,0,1.00,0.000,0.000,,,
+081,3,153,375,600,337,vocalist/profile-right-banner,0,0,1.00,0.000,0.000,,,
+081,4,904,381,293,331,vocalist/face-leaning-mic-left-red,0,0,1.00,0.000,0.000,,,
+082,1,853,10,419,364,vocalist/face-ecu-three-quarter-left,0,0,1.00,0.000,0.000,,,
+083,2,853,10,419,364,vocalist/face-ecu-three-quarter-left,0,0,1.00,0.000,0.000,,,
+083,3,153,375,600,337,vocalist/profile-right-banner,0,0,1.00,0.000,0.000,,,
+083,4,904,381,293,331,vocalist/face-leaning-mic-left-red,0,0,1.00,0.000,0.000,,,
+084,1,853,10,419,364,vocalist/face-ecu-three-quarter-left,0,0,1.00,0.000,0.000,,,
+085,2,853,10,419,364,vocalist/face-ecu-three-quarter-left,0,0,1.00,0.000,0.000,,,
+085,3,153,375,600,337,vocalist/profile-right-banner,0,0,1.00,0.000,0.000,,,rect unified with 081
+085,4,904,381,293,331,vocalist/face-leaning-mic-left-red,0,0,1.00,0.000,0.000,,,
+086,1,180,7,257,333,vocalist/face-ecu-three-quarter-left,0,1,1.11,-0.101,-0.021,,107.72,box wipe from canvas top-left 107.40 to 107.72
+087,1,8,7,656,711,vocalist/bust-from-right-canted,0,0,1.00,0.000,0.000,,,
+088,2,8,7,656,711,vocalist/bust-from-right-canted,0,0,1.00,0.000,0.000,,,rect unified with 087
+090,2,718,8,559,707,vocalist/face-from-left-foam,0,0,1.00,0.000,0.000,,,
+091,1,5,9,665,706,vocalist/face-from-right-cupboard-banner,0,0,1.00,0.000,0.000,,,
+091,2,681,8,593,706,vocalist/low-front-navy-close,0,0,1.38,0.000,-0.136,,,
+092,1,61,4,531,338,vocalist/bust-from-right-canted,0,0,2.68,0.094,-0.309,,,
+093,1,61,4,531,338,vocalist/bust-from-right-canted,0,0,2.68,0.094,-0.309,,,rect unified with 092; lower right covered by panel 3
+094,2,872,6,398,708,vocalist/front-music-stand,0,0,1.00,0.000,0.000,,,
+095,1,8,7,1268,311,vocalist/front-music-stand,0,0,3.16,-0.005,-0.339,,,letterbox strip
+096,1,8,7,1268,311,vocalist/front-music-stand,0,0,3.16,-0.005,-0.339,,,letterbox strip
+097,3,847,6,415,707,vocalist/front-stare-foam-left,0,0,1.00,0.000,0.000,,,
+098,3,847,6,415,707,vocalist/front-stare-foam-left,0,0,1.00,0.000,0.000,,,
+098,4,9,471,418,236,vocalist/mouth-ecu-from-right-red,0,0,1.00,0.000,0.000,,,
+099,3,847,6,415,707,vocalist/front-stare-foam-left,0,0,1.00,0.000,0.000,,,
+100,3,849,0,427,717,vocalist/mouth-ecu-front-red,0,0,1.00,0.000,0.000,,,
+103,3,6,124,556,454,vocalist/front-music-stand,0,0,4.40,0.015,-0.383,,,
+104,3,5,2,563,712,vocalist/front-over-mic-red,0,0,1.00,0.000,0.000,,,
+105,4,7,361,616,344,vocalist/front-mic-right-red,0,0,1.00,0.000,0.000,,,
+106,1,7,5,554,342,vocalist/canted-close-red,0,0,1.00,0.000,0.000,,,
+106,2,576,5,268,342,vocalist/canted-narrow-red,0,0,1.00,0.000,0.000,134.84,,hidden cut; before 134.84 the panel is bassist at 571 9 280 335
+107,2,576,5,268,342,vocalist/canted-narrow-red,0,0,1.00,0.000,0.000,,,rect unified with 106
+108,1,4,4,443,710,vocalist/full-body-high,0,0,1.00,0.000,0.000,,,
+113,2,417,10,286,701,vocalist/profile-left-scream,0,0,1.00,0.000,0.000,,,
+116,1,23,4,711,606,vocalist/front-window,0,0,1.00,-0.027,0.000,,,lower part covered by panel 3 until its fade 149.12 to 149.40
+117,1,23,4,711,606,vocalist/front-window,0,0,1.00,-0.027,0.000,,,
+118,1,198,10,420,251,vocalist/front-window,0,0,1.43,0.031,-0.150,,,
+119,1,198,10,420,251,vocalist/front-window,0,0,1.43,0.031,-0.150,,,height unified with 118
+120,4,69,529,331,186,vocalist/face-from-right-window,0,0,1.00,0.000,0.000,,,
+121,3,69,529,331,186,vocalist/face-from-right-window,0,0,1.00,0.000,0.000,,,
+122,2,69,529,331,186,vocalist/face-from-right-window,0,0,1.00,0.000,0.000,,,
+123,1,11,8,465,704,vocalist/low-front-navy-close,0,0,1.08,-0.000,0.036,,,
+124,1,11,8,465,704,vocalist/low-front-navy-close,0,0,1.08,-0.000,0.036,,,
+125,2,11,8,465,704,vocalist/low-front-navy-close,0,0,1.08,-0.000,0.036,,,
+126,2,961,460,313,255,vocalist/front-window,0,1,1.86,-0.035,-0.075,,,
+127,3,498,456,456,260,vocalist/profile-left-ear-cup-navy,0,0,1.00,0.000,0.000,,,
+127,4,961,460,313,255,vocalist/front-window,0,1,1.86,-0.035,-0.075,,,
+128,1,16,5,470,708,vocalist/face-from-right-window,0,0,1.03,-0.234,0.003,,,probable merge
+128,2,500,6,778,710,vocalist/low-front-navy-wide,0,0,1.00,0.000,0.000,,,
+129,2,16,10,406,430,vocalist/face-from-right-window,0,0,1.77,-0.175,0.056,,,
+130,2,490,0,786,716,vocalist/front-window,0,1,1.18,-0.084,0.064,,,fade to black 170.62 to 170.92

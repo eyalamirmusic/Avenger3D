@@ -1,0 +1,51 @@
+shot,panel,x,y,w,h,take,quarterTurns,mirror,zoom,panX,panY,start,end,notes
+002,1,13,71,649,545,guitarist/seated-front-high,0,0,1.00,0.000,0.000,,,native reference; dark vignette
+004,2,696,8,575,706,guitarist/right-side-high-canted,0,0,1.00,0.000,0.000,,,native reference
+005,2,696,8,575,706,guitarist/right-side-high-canted,0,0,1.00,0.000,0.000,,,continues 004.2
+007,1,9,177,771,412,guitarist/right-side-high-canted,0,0,2.18,0.000,0.049,,,measured 1.34x of 004.2; same width of view
+008,2,828,370,436,343,guitarist/right-side-high-canted,0,0,2.87,0.083,-0.035,,,measured 1.39x of 004.2; lighten or additive style blend over panel 1
+009,1,0,0,1280,720,pedal/red-topdown-shoe,0,0,1.00,0.000,0.000,,,native reference; small camera shake
+012,1,0,4,1280,716,guitarist/seated-past-headstock,0,0,1.00,0.000,0.000,,,native reference
+013,2,3,437,1253,272,guitarist/seated-past-headstock,0,0,1.23,-0.036,0.085,,,measured 1.20x of 012.1
+019,1,550,7,697,368,guitarist/seated-past-headstock,0,0,1.29,-0.022,-0.130,,,measured 0.70x of 012.1
+042,2,876,8,397,704,pedal/blue-topdown-shoe,0,0,1.00,0.000,0.000,,,native reference; portrait crop
+043,2,0,0,1280,720,guitarist/seated-overhead,0,0,1.07,0.000,-0.034,,,native is 7 percent taller than this use; vocalist inset on top wipes away
+046,1,11,12,441,704,guitarist/seated-overhead,1,0,1.02,0.039,0.008,,,90 cw; pan is in the unrotated native frame
+050,1,14,105,710,532,guitarist/low-front-canted,0,0,1.00,0.000,0.000,,,native reference
+053,1,422,3,609,365,guitarist/sunburst-body-close,0,0,1.00,0.000,0.000,,,native reference
+055,3,778,441,414,274,guitarist/sunburst-front-by-door,0,0,1.00,0.000,0.000,,,native reference
+056,2,778,441,414,274,guitarist/sunburst-front-by-door,0,0,1.00,0.000,0.000,,,rectangle corrected from 778 432 414 283
+057,4,778,441,414,274,guitarist/sunburst-front-by-door,0,0,1.00,0.000,0.000,,,continues 056.2
+059,1,6,3,402,714,guitarist/standing-front-right-full,0,0,1.00,0.000,0.000,,,native reference; portrait crop
+060,1,6,3,402,714,guitarist/standing-front-right-full,0,0,1.00,0.000,0.000,,,continues 059.1
+064,2,7,298,533,412,guitarist/standing-front-right-full,0,0,3.20,0.040,-0.046,,,measured 1.85x of 059.1
+070,1,0,0,1280,720,guitarist/sunburst-torso-front,0,0,1.24,0.000,0.077,,,same source width as 071.2 but top and bottom trimmed
+071,2,7,314,562,395,guitarist/sunburst-torso-front,0,0,1.00,0.000,0.000,,,native reference; tallest view
+076,2,873,8,393,699,guitarist/standing-front-full,0,0,1.00,0.000,0.000,,,native reference; portrait crop
+077,2,873,8,393,699,guitarist/standing-front-full,0,0,1.00,0.000,0.000,,,continues 076.2
+077,3,174,496,488,219,pedal/red-from-player-barefoot,0,0,1.00,0.000,0.000,,,native reference
+078,1,0,0,1280,720,guitarist/standing-past-headstock,0,0,1.00,0.000,0.000,,,native reference; split from 012.1
+083,1,274,7,321,359,guitarist/leaning-profile-canted,0,0,1.00,0.000,0.000,,,native reference
+088,3,869,348,208,369,guitarist/standing-from-guitar-tail,0,0,1.00,0.000,0.000,,,native reference; portrait crop
+094,1,11,7,847,477,guitarist/seated-body-front,0,0,1.00,0.000,0.000,,,native reference
+095,2,9,324,1266,393,guitarist/fretboard-close-neck-side,0,0,1.00,0.000,0.000,,,native reference; letterbox crop
+096,2,9,324,658,393,guitarist/fretboard-close-neck-side,0,0,1.81,-0.240,0.000,,,left 52 percent of 095.2 at the same scale
+097,2,440,6,400,711,guitarist/seated-high-front,0,0,1.00,0.000,0.000,,,native reference; portrait crop
+098,2,440,6,400,711,guitarist/seated-high-front,0,0,1.00,0.000,0.000,,,continues 097.2
+099,2,440,6,400,711,guitarist/seated-high-front,0,0,1.00,0.000,0.000,,,continues 098.2
+100,2,440,6,400,711,guitarist/seated-high-front,0,0,1.00,0.000,0.000,,,continues 099.2 with identical framing
+101,1,5,128,848,588,guitarist/seated-high-front,0,0,2.57,0.000,0.184,,,measured 2.12x of 100.2
+102,2,5,128,848,588,guitarist/seated-high-front,0,0,2.57,0.000,0.184,,,continues 101.1
+103,4,651,358,615,346,guitarist/bowed-high-front-cold,0,0,1.00,0.000,0.000,,,native reference; cold grade
+104,4,651,358,615,346,guitarist/bowed-high-front-cold,0,0,1.00,0.000,0.000,,,continues 103.4
+105,1,9,5,541,339,guitarist/sunburst-body-sofa-blue-top,0,0,1.00,0.000,0.000,,,native reference; player uncertain
+105,5,651,358,615,346,guitarist/bowed-high-front-cold,0,0,1.00,0.000,0.000,,,continues 104.4
+106,5,651,358,615,346,guitarist/bowed-high-front-cold,0,0,1.00,0.000,0.000,,,continues 105.5
+107,5,651,358,615,346,guitarist/bowed-high-front-cold,0,0,1.00,0.000,0.000,,,continues 106.5
+113,3,712,10,555,699,guitarist/duo-sofa-front,0,0,1.06,-0.286,0.033,,,left part of the two-shot 118.3 at 1.69x; fretting hand is the second man's
+115,1,6,8,358,134,guitarist/fretboard-front-level,0,0,1.00,0.000,0.000,145.48,147.40,native reference; rectangle corrected
+115,1,52,2,256,144,guitarist/sofa-recline-high,0,0,1.00,0.000,0.000,147.40,148.04,native reference; hidden cut; pillarboxed picture
+118,3,9,274,779,439,guitarist/duo-sofa-front,0,0,1.00,0.000,0.000,,,native reference
+123,3,846,3,429,717,guitarist/standing-front-handheld,0,0,1.00,0.000,0.000,,,native reference is the end of the shot; at the start add pan +0.11 +0.05
+127,2,6,6,475,712,guitarist/standing-front-handheld,3,0,2.15,0.081,-0.026,,,90 ccw; pan is in the unrotated frame; merge medium confidence; rectangle corrected
+129,1,428,14,501,240,guitarist/standing-front-handheld,0,0,2.60,0.040,0.100,,,merge medium confidence; slight handheld

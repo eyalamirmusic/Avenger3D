@@ -1,5 +1,5 @@
 .tools/
-reference/source/
+reference/meta/
 reference/uniform/
 build*/
 cmake-build-*/
