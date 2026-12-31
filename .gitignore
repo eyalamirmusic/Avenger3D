@@ -1,0 +1,7 @@
+.tools/
+reference/source/
+reference/uniform/
+build*/
+cmake-build-*/
+out/
+.DS_Store
