@@ -46,9 +46,13 @@ void blocking(double filmTime, StagePose& pose)
     how.movement = 0.5f;
     how.intensity = 0.55f;
     how.manner.frown = 0.3f;
-    showSinger(pose,
-               room,
-               Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // His lips pushed forward, a little off the teeth.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.least = 0.16f, .round = 0.5f, .wide = 0.f, .lips = 0.8f, .lids = 0.1f});
+    showSinger(pose, room, sung);
 }
 
 Look look()

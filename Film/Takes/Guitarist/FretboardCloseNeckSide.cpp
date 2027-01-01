@@ -1,3 +1,4 @@
+#include "Film/Takes/Guitarist/FretboardCloseNeckSideTrace.h"
 #include "Film/Takes/Guitarist/SeatedGuitar.h"
 
 // Shots 095 and 096: close on the upper frets from the neck's side, the picking
@@ -26,20 +27,15 @@ CameraPose camera(double)
     return shot.camera(seated().guitar.translation);
 }
 
-// A very fast lead from the twelfth fret up to the highest.
+// A very fast lead, as the footage has it.
 void blocking(double filmTime, StagePose& pose)
 {
     playOnSofa(filmTime,
                pose,
                seated(),
-               {.part = {.style = Performance::GuitarStyle::SingleNotes,
-                         .fret = 13.f,
-                         .wander = 3.f,
-                         .energy = 0.6f,
-                         .fill = 1.f,
-                         .change = 8},
+               {.part = {.style = Performance::GuitarStyle::SingleNotes, .fill = 1.f},
                 .rock = 0.4f,
-                .slant = 34.f});
+                .trace = &neckSideTrace()});
 }
 
 // Darker and colder than the wider views.

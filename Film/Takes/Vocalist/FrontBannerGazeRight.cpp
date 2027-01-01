@@ -48,10 +48,14 @@ void blocking(double filmTime, StagePose& pose)
     how.intensity = 0.75f;
     how.manner.look = lens.eye + lens.right() * 0.16f + lens.up() * 0.03f;
     how.manner.tilt = 4.f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Quiet, his lips just apart.
+    MouthFit::fit(
+        sung.face,
+        filmTime,
+        {.open = 0.8f, .round = 0.15f, .wide = 0.f, .lips = 0.45f, .lids = 0.08f});
+    showSinger(pose, room, sung);
 }
 } // namespace
 

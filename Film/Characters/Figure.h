@@ -29,6 +29,10 @@ struct FigureOptions
     float handSize = 1.f;
     float fingerThickness = 1.f;
 
+    // As in HandOptions.
+    float handBoniness = 0.5f;
+    float handVeins = 0.4f;
+
     // Where it stands, if no pose says so. The helpers work in the stage's
     // space, so a parent has to be a plain group without a placement.
     TRS placement;

@@ -85,6 +85,17 @@ void blocking(double filmTime, StagePose& pose)
     }
 
     auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // What the score has too small: the shouts of shots 118 and 130, and teeth in
+    // 127.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.least = 0.12f, .round = 0.15f, .wide = 0.6f},
+                  {{.from = 151.35,
+                    .to = 151.65,
+                    .mouth = {.jawOpen = 1.f, .mouthRound = 0.2f, .upperLipRaise = 0.3f}},
+                   {.from = 166.1, .to = 166.4, .mouth = MouthFit::shout(0.35f, 0.5f)},
+                   {.from = 170.2, .to = 170.55, .mouth = MouthFit::shout(1.f)}});
     using Characters::Side;
 
     if (filmTime < fistsFrom)

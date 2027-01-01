@@ -55,10 +55,18 @@ void blocking(double filmTime, StagePose& pose)
     how.manner.tilt = 2.f;
     how.manner.turn = 5.f;
     how.manner.frown = 0.3f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    how.manner.chinUp = 6.f;
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // "Ah", his lips over the teeth, where the score has "ee".
+    MouthFit::fit(
+        sung.face,
+        filmTime,
+        {.wide = 0.4f, .lips = 0.4f, .lids = 0.15f},
+        {{.from = 98.12,
+          .to = 98.45,
+          .mouth = {.jawOpen = 0.7f, .mouthWide = 0.15f, .upperLipRaise = 0.15f}}});
+    showSinger(pose, room, sung);
 }
 } // namespace
 

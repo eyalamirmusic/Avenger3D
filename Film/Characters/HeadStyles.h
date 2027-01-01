@@ -36,7 +36,10 @@ void addBrowsAndLashes(StageBuilder& builder,
                        const HeadOptions& options,
                        HeadParts& parts);
 
-NodeHandle addGlasses(StageBuilder& builder, GlassesStyle style, NodeHandle root);
+NodeHandle addGlasses(StageBuilder& builder,
+                      const HeadSurface& surface,
+                      GlassesStyle style,
+                      NodeHandle root);
 
 void addHeadphones(StageBuilder& builder,
                    const HeadOptions& options,

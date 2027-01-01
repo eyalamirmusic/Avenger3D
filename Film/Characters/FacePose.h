@@ -24,6 +24,10 @@ struct FacePose
     // Parts the lips and shows the lower teeth, the jaw still.
     float lowerLipDrop = 0.f;
 
+    // Both rows of teeth shown, with the jaw at most a little open. Only a
+    // sculpted face can.
+    float teethBared = 0.f;
+
     // The effort of a shout, whatever the mouth does: furrows between the brows,
     // cheeks up under the eyes, corners back.
     float strain = 0.f;
@@ -44,6 +48,10 @@ FacePose blend(const FacePose& from, const FacePose& to, float amount);
 FacePose added(const FacePose& base, const FacePose& extra, float amount = 1.f);
 
 void applyFacePose(StagePose& pose, const HeadParts& head, const FacePose& face);
+
+// What applyFacePose makes of FacePose::lids on a sculpted head: 0 is a lid at
+// rest, a little lower than it was modelled; -0.2 and 1 are what they say.
+float restedLid(float asked);
 
 enum class Expression
 {

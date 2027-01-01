@@ -69,10 +69,14 @@ void blocking(double filmTime, StagePose& pose)
     how.manner.look = lens().eye - right * 0.08f;
     how.manner.tilt = 16.f;
     how.manner.frown = 0.7f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Through his teeth around 105, as in face-ecu-three-quarter-left beside it.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.lids = 0.18f, .brows = -0.3f},
+                  {{.from = 104.75, .to = 105.45, .mouth = MouthFit::bared(0.6f)}});
+    showSinger(pose, room, sung);
 }
 
 Look look()

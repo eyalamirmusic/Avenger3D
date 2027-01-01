@@ -48,12 +48,14 @@ void blocking(double filmTime, StagePose& pose)
 
     auto how = Performance::Singing {.mouth = singer.mouth, .mouthFreedom = 0.005f};
     how.movement = 0.3f;
-    how.manner.look = lens.eye + lens.right() * 0.17f + lens.up() * 0.02f;
-    how.manner.chinUp = 4.f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    how.manner.look = lens.eye + lens.right() * 0.17f - lens.up() * 0.06f;
+    how.manner.chinUp = 12.f;
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Looking down past the microphone, the corners of his mouth slack.
+    MouthFit::fit(
+        sung.face, filmTime, {.open = 1.2f, .wide = 0.2f, .lips = 0.5f, .lids = 0.25f});
+    showSinger(pose, room, sung);
 }
 } // namespace
 

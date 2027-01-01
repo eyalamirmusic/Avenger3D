@@ -1,8 +1,12 @@
 #include "Film/Characters/Head.h"
 
+#include "Film/Characters/CageShapes.h"
+#include "Film/Characters/CageSurface.h"
 #include "Film/Characters/Ear.h"
+#include "Film/Characters/Eye.h"
 #include "Film/Characters/HeadStyles.h"
 #include "Film/Characters/Lighten.h"
+#include "Film/Characters/SkinDetail.h"
 #include "Film/Core/Shapes.h"
 #include "Film/Kit/Materials/Materials.h"
 #include "Film/Kit/Materials/Noise.h"
@@ -67,6 +71,28 @@ struct SkinLines
     {
         return {static_cast<float>(column) / static_cast<float>(columns()),
                 static_cast<float>(row) / static_cast<float>(bands())};
+    }
+
+    // Where the paint for a spot between the lines is.
+    Vec2 uvOf(const SkinSpot& spot) const
+    {
+        auto share = [](int count, float value, auto&& valueAt)
+        {
+            auto i = 0;
+
+            while (i + 2 < count && valueAt(i + 1) <= value)
+                ++i;
+
+            auto within = (value - valueAt(i)) / (valueAt(i + 1) - valueAt(i));
+            return (static_cast<float>(i) + std::clamp(within, 0.f, 1.f))
+                   / static_cast<float>(count - 1);
+        };
+        auto levelOf = [](float height, float under) { return height - 0.05f * under; };
+
+        return {share(azimuths.size(), spot.azimuth, [&](int i) { return azimuths[i]; }),
+                share(rows.size(),
+                      levelOf(spot.height, spot.under),
+                      [&](int i) { return levelOf(rows[i].height, rows[i].under); })};
     }
 };
 
@@ -161,7 +187,26 @@ public:
     explicit SkinNet(const HeadSurface& surfaceToUse)
         : surface(surfaceToUse)
         , lines(makeLines(surfaceToUse))
+        , cage(surfaceToUse.getCage())
     {
+        if (cage != nullptr)
+        {
+            vertexCount = cage->getCorners().size();
+
+            owners.resize(vertexCount, 0);
+
+            for (int i = 0; i < cage->getTriangles().size(); ++i)
+            {
+                auto region = cage->getRegions()[i];
+                triangles.add({cage->getTriangles()[i], region});
+
+                for (auto corner: triangles.back().corners)
+                    owners[corner] |= 1 << region;
+            }
+
+            return;
+        }
+
         vertexCount = (lines.columns() + 1) * lines.rows.size();
         addSlit(lines.mouthRow, 0.f, surface.mouthHalfWidth(), 6, -1);
 
@@ -176,6 +221,8 @@ public:
 
     Vector<Vec3> positions(const FaceShape& face) const
     {
+        if (cage != nullptr)
+            return cage->positions(face);
         auto result = Vector<Vec3> {};
         result.resize(vertexCount);
 
@@ -212,17 +259,10 @@ public:
                 result[corner] += face;
         }
 
-        auto crown = lines.rows.size() - 1;
-
-        for (int row = 0; row < lines.rows.size(); ++row)
-        {
-            auto left = gridIndex(0, row);
-            auto right = gridIndex(lines.columns(), row);
-            result[left] = result[right] = result[left] + result[right];
-        }
-
-        for (int column = 0; column <= lines.columns(); ++column)
-            result[gridIndex(column, crown)] = {0.f, 1.f, 0.f};
+        if (cage != nullptr)
+            joinTwins(result);
+        else
+            joinBehind(result);
 
         for (auto& normal: result)
         {
@@ -232,14 +272,20 @@ public:
                 normal = {0.f, 0.f, 1.f};
         }
 
+        for (int i = 0; cage != nullptr && i < vertexCount; ++i)
+            if (auto share = cage->getCorners()[i].neck; share > 0.f)
+                result[i] = normalize(
+                    lerp(result[i], CageSurface::neckNormal(points[i]), 0.9f * share));
+
         return result;
     }
 
     // side: 0 left, 1 right for the upper region.
-    Primitive mesh(FaceRegion region, int side) const
+    // A cage's mouth has its insides in a mesh of their own, `isLining`.
+    Primitive mesh(FaceRegion region, int side, bool isLining = false) const
     {
         auto wanted = region == FaceRegion::Lower ? 0 : 1 + side;
-        auto shapes = targetShapes(region);
+        auto shapes = targetShapes(region, cage != nullptr);
         auto rest = positions({.part = 1.f});
         auto restNormals = normals(rest);
 
@@ -284,7 +330,7 @@ public:
 
         for (const auto& triangle: triangles)
         {
-            if (triangle.region != wanted)
+            if (triangle.region != wanted || isInMouth(triangle) != isLining)
                 continue;
 
             for (auto corner: triangle.corners)
@@ -297,6 +343,10 @@ public:
                     vertex.position = rest[corner];
                     vertex.normal = restNormals[corner];
                     describe(corner, vertex);
+
+                    if (isLining)
+                        vertex.colour = liningAt(cage->getCorners()[corner].depth);
+
                     result.vertices.add(vertex);
                 }
 
@@ -306,6 +356,7 @@ public:
 
         result = withTangents(std::move(result));
         result.morphTargets.resize(shapes.size());
+        auto smiling = cage == nullptr ? neutralNormals : normals(positions({.smile = 1.f}));
 
         for (int i = 0; i < shapes.size(); ++i)
         {
@@ -315,9 +366,29 @@ public:
             const auto& fromNormals = i == 0 ? restNormals : neutralNormals;
             auto& target = result.morphTargets[i];
 
+            // Where the meshes meet, only what all of them have may move the skin.
+            const auto& shape = shapes[i];
+            auto isShared = cage == nullptr || i == 0
+                            || shape.smile + shape.raise + shape.strain > 0.f;
+
             for (auto corner: used)
             {
+                if (!isShared && isOnSeam(corner))
+                {
+                    target.positions.add(Vec3 {});
+                    target.normals.add(Vec3 {});
+                    continue;
+                }
+
                 target.positions.add(shaped[corner] - from[corner]);
+
+                // The lower mesh has part of a smile for it.
+                if (cage != nullptr && shape.strain > 0.f && isOnLowerSeam(corner))
+                {
+                    target.normals.add((smiling[corner] - neutralNormals[corner]) * strainSmile);
+                    continue;
+                }
+
                 target.normals.add(shapedNormals[corner] - fromNormals[corner]);
             }
         }
@@ -334,6 +405,72 @@ private:
         // 0 below the split, 1 above it on the left, 2 on the right.
         int region = 0;
     };
+
+    // From just inside the lips on, where the skin's paint is dark enough to change
+    // into the lining's.
+    bool isInMouth(const Triangle& triangle) const
+    {
+        if (cage == nullptr)
+            return false;
+
+        for (auto corner: triangle.corners)
+            if (cage->getCorners()[corner].depth < 0.49f)
+                return false;
+
+        return true;
+    }
+
+    // As the lips' insides, then deep red, then all but black.
+    static Vec4 liningAt(float depth)
+    {
+        auto lip = Vec3 {0.26f, 0.105f, 0.095f};
+        auto near = Vec3 {0.13f, 0.040f, 0.036f};
+        auto cheek = Vec3 {0.055f, 0.011f, 0.010f};
+        auto throat = Vec3 {0.030f, 0.0060f, 0.0055f};
+        auto colour = depth < 1.f   ? lerp(lip, near, std::max(2.f * depth - 1.f, 0.f))
+                      : depth < 2.f ? lerp(near, cheek, std::sqrt(depth - 1.f))
+                                    : lerp(cheek, throat, std::min(depth - 2.f, 1.f));
+        return {colour.x, colour.y, colour.z, 1.f};
+    }
+
+    // The first and last column are one, and so are all points of the crown.
+    void joinBehind(Vector<Vec3>& outwards) const
+    {
+        auto crown = lines.rows.size() - 1;
+
+        for (int row = 0; row < lines.rows.size(); ++row)
+        {
+            auto left = gridIndex(0, row);
+            auto right = gridIndex(lines.columns(), row);
+            outwards[left] = outwards[right] = outwards[left] + outwards[right];
+        }
+
+        for (int column = 0; column <= lines.columns(); ++column)
+            outwards[gridIndex(column, crown)] = {0.f, 1.f, 0.f};
+    }
+
+    // Of a cage, a bit for each of the three meshes that a corner is in.
+    int ownersOf(int corner) const
+    {
+        return owners[corner] | owners[cage->getCorners()[corner].twin];
+    }
+
+    bool isOnSeam(int corner) const
+    {
+        auto all = ownersOf(corner);
+        return (all & (all - 1)) != 0;
+    }
+
+    bool isOnLowerSeam(int corner) const { return isOnSeam(corner) && (ownersOf(corner) & 1) != 0; }
+
+    void joinTwins(Vector<Vec3>& outwards) const
+    {
+        const auto& corners = cage->getCorners();
+
+        for (int i = 0; i < corners.size(); ++i)
+            if (auto twin = corners[i].twin; twin > i)
+                outwards[i] = outwards[twin] = outwards[i] + outwards[twin];
+    }
 
     int gridIndex(int column, int row) const
     {
@@ -531,6 +668,15 @@ private:
 
     void describe(int corner, Vertex& vertex) const
     {
+        if (cage != nullptr)
+        {
+            const auto& own = cage->getCorners()[corner];
+            vertex.uv0 = own.grain;
+            vertex.uv1 = lines.uvOf(own.spot);
+            vertex.colour = {own.colour.x, own.colour.y, own.colour.z, 1.f};
+            return;
+        }
+
         auto stride = lines.columns() + 1;
         auto column = corner % stride;
         auto row = corner / stride;
@@ -578,6 +724,12 @@ private:
 
     const HeadSurface& surface;
     SkinLines lines;
+
+    // Where there is one, the net is its mesh and the lines are for paint only.
+    const CageSurface* cage = nullptr;
+
+    // Of a cage, by corner: a bit for each region that has it.
+    Vector<int> owners;
     Vector<Slit> slits;
     Vector<Triangle> triangles;
     int vertexCount = 0;
@@ -658,6 +810,20 @@ Paint paintAt(const HeadSurface& surface, const HeadOptions& options, const Skin
     auto fold = bell(ax - eye, 0.013f) * bell(dy - 0.0062f, 0.0016f);
     colour = stained(colour, {0.62f, 0.50f, 0.48f}, 0.5f * fold * front);
 
+    // Shadow in the socket: from the brow down to the lid, deepest beside the
+    // nose, and thinner below the eye and at the temple.
+    if (options.deepEyes > 0.f)
+    {
+        auto under = 1.1f * bell(ax - eye + 0.002f, 0.025f) * smoothStep(0.0185f, 0.0060f, dy)
+                     * smoothStep(-0.004f, 0.001f, dy);
+        auto inner = bell(ax - eye + 0.0165f, 0.0065f) * bell(dy - 0.0030f, 0.0095f);
+        auto below = 0.65f * bell(ax - eye + 0.003f, 0.017f) * bell(dy + 0.0075f, 0.0065f);
+        auto outer = 0.45f * bell(ax - eye - 0.0165f, 0.0060f) * bell(dy, 0.0065f);
+        auto depth = 1.f - (1.f - 0.85f * under) * (1.f - 0.8f * inner) * (1.f - below)
+                               * (1.f - outer);
+        colour = stained(colour, {0.30f, 0.22f, 0.20f}, options.deepEyes * depth * front);
+    }
+
     if (std::abs(ax - eye) < 0.0145f && front > 0.f)
     {
         auto rim = smoothStep(0.0014f, 0.0004f, std::abs(dy));
@@ -666,16 +832,26 @@ Paint paintAt(const HeadSurface& surface, const HeadOptions& options, const Skin
         result.wetness = std::max(result.wetness, 0.6f * rim);
     }
 
-    // Nostrils.
+    // Nostrils: a broad nose has them bigger, further apart and darker.
     auto wide = 0.5f + 0.5f * options.shape.noseWidth;
     auto stretched =
         0.086f - (0.086f - h) / (0.7f + 0.3f * options.shape.noseLength);
-    auto nx = (ax - 0.0068f * wide) / 0.0036f;
-    auto ny = (stretched - 0.0186f) / 0.0023f;
+    auto broad = options.shape.noseSoftness;
+    auto opening = options.shape.nostrils;
+    auto nx = (ax - (0.0068f + 0.0006f * broad) * wide)
+              / ((0.0036f + 0.0008f * broad) * opening);
+    auto ny = (stretched - 0.0186f - 0.0012f * broad)
+              / ((0.0023f + 0.0010f * broad) * opening);
     auto nostril = std::exp(-std::pow(nx * nx + ny * ny, 1.8f));
-    colour = stained(colour,
-                     {0.16f, 0.07f, 0.06f},
-                     nostril * front * (1.f - 0.3f * options.shape.noseSoftness));
+
+    // Sculpted ones are holes, dark inside by their vertex colours.
+    if (surface.getCage() != nullptr)
+        nostril = 0.f;
+
+    colour = stained(
+        colour,
+        {0.16f - 0.10f * broad, 0.07f - 0.04f * broad, 0.06f - 0.03f * broad},
+        nostril * front);
 
     // Folds collect shadow, which the renderer's own is too coarse for.
     auto foldX = 0.0205f + 0.33f * (0.0240f - h);
@@ -723,7 +899,10 @@ Paint paintAt(const HeadSurface& surface, const HeadOptions& options, const Skin
     colour = lerp(colour, options.beardColour, 0.75f * beard * dot * stub.id);
 
     auto brow = browCover(ax, h, options.browWeight, options.shape.lowBrows) * front;
-    colour = lerp(colour, options.browColour, (0.62f + 0.24f * options.shape.lowBrows) * brow);
+    colour = lerp(colour,
+                  options.browColour,
+                  (0.62f + 0.24f * options.shape.lowBrows) * (1.f - 0.6f * options.sparseBrows)
+                      * brow);
 
     auto scalp = spot.under > 0.f ? 0.f : scalpCover(options.hair, spot);
 
@@ -754,6 +933,11 @@ Paint paintAt(const HeadSurface& surface, const HeadOptions& options, const Skin
                 colour, {0.30f, 0.20f, 0.17f}, smoothStep(mole.radius * 1.3f, mole.radius * 0.6f, far));
         }
 
+    // Where it goes into the neck it has the neck's plain tone, unless hair
+    // grows there.
+    if (surface.getCage() != nullptr)
+        colour = lerp(colour, options.skinTone, CageSurface::neckShare(place) * (1.f - scalp));
+
     colour = max(colour, Vec3 {0.004f, 0.003f, 0.003f});
     return result;
 }
@@ -763,6 +947,10 @@ MaterialHandle addPaintedSkin(StageBuilder& builder,
                               const SkinLines& lines,
                               const HeadOptions& options)
 {
+    if (surface.getCage() != nullptr)
+        return addDetailedSkin(
+            builder, surface, options, [&](const Vec2& uv) { return lines.spotAt(uv); });
+
     // The back of a head has few texels, too few for the grain of a bare scalp.
     auto size = options.hair == HairStyle::Bald ? 2048 : 1024;
     auto texel = 1.f / static_cast<float>(size);
@@ -810,6 +998,15 @@ MaterialHandle addPaintedSkin(StageBuilder& builder,
         packSurface(wetness, flat, flat, options.name + "-wet"), false, sampler);
     coat.texture.texCoord = 1;
     material.clearcoat = coat;
+    return builder.material(std::move(material));
+}
+
+// The insides of a sculpted mouth: no pores, paint or coat of the skin's, whose
+// texels are stretched over it. Softly wet, coloured by its vertices.
+MaterialHandle addLiningMaterial(StageBuilder& builder)
+{
+    auto material = dielectric("MouthLining", {1.f, 1.f, 1.f}, 0.55f);
+    material.specular = EACPModels::SpecularLayer {.factor = 0.35f};
     return builder.material(std::move(material));
 }
 
@@ -883,90 +1080,6 @@ void addEars(StageBuilder& builder,
                     at(place + Vec3 {0.0065f, -0.0245f, 0.007f}),
                     root);
     }
-}
-
-Primitive makeEyeball(float radius, const Vec3& iris, float white)
-{
-    static constexpr float rings[] = {0.f,  5.f,  9.5f, 10.8f, 13.f, 16.f,  19.f,  22.f, 25.f,
-                                      27.f, 28.6f, 31.f, 38.f,  50.f, 70.f, 100.f, 140.f, 180.f};
-    constexpr auto ringCount = 18;
-    constexpr auto segments = 48;
-    auto mesh = Primitive {};
-
-    for (int ring = 0; ring < ringCount; ++ring)
-        for (int i = 0; i <= segments; ++i)
-        {
-            auto tilt = rings[ring] * radians;
-            auto turn = 2.f * pi * static_cast<float>(i) / segments;
-            auto out = Vec3 {std::sin(tilt) * std::cos(turn),
-                             std::sin(tilt) * std::sin(turn),
-                             std::cos(tilt)};
-            auto bulge = 0.0005f * smoothStep(30.f, 12.f, rings[ring]);
-
-            auto fibre = Noise::randomAt(i % segments, ring / 3, 5);
-            auto share = (rings[ring] - 10.8f) / (27.f - 10.8f);
-            auto colour = Vec3 {0.004f, 0.004f, 0.005f};
-
-            if (rings[ring] > 28.f)
-            {
-                auto red = smoothStep(34.f, 75.f, rings[ring]);
-                colour = lerp(Vec3 {0.70f, 0.66f, 0.61f}, Vec3 {0.55f, 0.30f, 0.26f}, red);
-
-                // Shaded by the lid and the lashes above it.
-                colour = colour * (white * (1.f - 0.45f * smoothStep(0.1f, 0.5f, out.y)));
-            }
-            else if (rings[ring] > 10.f)
-            {
-                auto light = 1.05f - 0.30f * share + 0.7f * (fibre - 0.5f);
-                light *= 1.f - 0.75f * smoothStep(0.72f, 1.f, share);
-
-                // Brighter where light through the cornea lands, at the bottom.
-                light *= 1.f - 0.7f * out.y / 0.45f;
-                colour = iris * std::max(light, 0.1f);
-            }
-
-            auto vertex = Vertex {};
-            vertex.position = out * (radius + bulge);
-            vertex.normal = out;
-            vertex.uv0 = {turn * radius, tilt * radius};
-            vertex.colour = {colour.x, colour.y, colour.z, 1.f};
-            mesh.vertices.add(vertex);
-        }
-
-    auto index = [](int ring, int i)
-    { return static_cast<Index>(ring * (segments + 1) + i); };
-
-    for (int ring = 0; ring + 1 < ringCount; ++ring)
-        for (int i = 0; i < segments; ++i)
-        {
-            if (ring + 2 < ringCount)
-                for (auto corner:
-                     {index(ring, i), index(ring + 1, i), index(ring + 1, i + 1)})
-                    mesh.indices.add(corner);
-
-            if (ring > 0)
-                for (auto corner:
-                     {index(ring, i), index(ring + 1, i + 1), index(ring, i + 1)})
-                    mesh.indices.add(corner);
-        }
-
-    mesh = withTangents(std::move(mesh));
-    mesh.bounds = boundsOf(mesh);
-    return mesh;
-}
-
-void addEyes(StageBuilder& builder,
-             const HeadSurface& surface,
-             const HeadOptions& options,
-             HeadParts& parts)
-{
-    auto material = dielectric("Eyeball", {1.f, 1.f, 1.f}, 0.35f);
-    material.clearcoat = ClearcoatLayer {.factor = 1.f, .roughnessFactor = 0.03f};
-    auto mesh = builder.mesh(options.name + "Eyeball",
-                             makeEyeball(surface.eyeRadius(), options.eyeColour, options.eyeWhite),
-                             builder.material(std::move(material)));
-    parts.eyes[0] = builder.add("EyeLeft", mesh, at(surface.eyeCentre(0)), parts.root);
-    parts.eyes[1] = builder.add("EyeRight", mesh, at(surface.eyeCentre(1)), parts.root);
 }
 
 // A row of teeth around the front of a jaw, `edge` the height they bite at.
@@ -1101,6 +1214,11 @@ void addMouth(StageBuilder& builder, const HeadSurface& surface, HeadParts& part
     auto line = HeadSurface::mouthLine;
     auto lips = surface.point(surface.spotAt(0.f, line)).z;
     auto front = lips - 0.0088f;
+
+    // A spot's height is not the one in space there.
+    if (parts.isSculpted)
+        line -= CageSurface::mouthDrop;
+
     builder.add("UpperTeeth", makeTeeth(front, line - 0.0008f, true), teeth, {}, parts.root);
     builder.add("UpperGums", makeGums(front, line + 0.0128f, 0.0044f), gums, {}, parts.root);
 
@@ -1121,10 +1239,29 @@ void addMouth(StageBuilder& builder, const HeadSurface& surface, HeadParts& part
                             auto groove = deep * bell(p.x, 0.004f) * smoothStep(0.f, 0.005f, p.y);
                             return Vec3 {p.x, p.y - groove + 3.f * p.z * p.z * -1.f, p.z};
                         }});
+    auto tongueMaterial = gums;
+    auto place = Vec3 {0.f, line - 0.0050f, front - 0.0180f};
+
+    // Dark and low behind the lower teeth: under his lamps a wet one is a pale lump.
+    if (parts.isSculpted)
+    {
+        auto wet = dielectric("Tongue", {0.10f, 0.025f, 0.024f}, 0.6f);
+        wet.specular = EACPModels::SpecularLayer {.factor = 0.5f};
+        tongueMaterial = builder.material(std::move(wet));
+        place = {0.f, line - 0.0125f, front - 0.0215f};
+
+        // Its back goes into the dark before it goes through the lining.
+        for (auto& vertex: tongue.vertices)
+        {
+            auto light = 0.12f + 0.58f * smoothStep(-0.006f, 0.014f, vertex.position.z);
+            vertex.colour = {light, light, light, 1.f};
+        }
+    }
+
     builder.add("Tongue",
                 std::move(tongue),
-                gums,
-                at(Vec3 {0.f, line - 0.0050f, front - 0.0180f} - hinge, turnX(24.f)),
+                tongueMaterial,
+                at(place - hinge, turnX(24.f)),
                 parts.jaw);
 }
 
@@ -1136,7 +1273,7 @@ void addBust(StageBuilder& builder, const HeadOptions& options, HeadParts& parts
                         {.tone = options.skinTone, .variation = 0.6f, .shine = options.skinShine}));
     auto shirt = builder.material(Materials::cottonJersey(builder, {0.10f, 0.105f, 0.115f}));
 
-    auto neck = blend({limb({0.f, -0.046f, -0.004f}, {0.f, -0.15f, -0.022f}, 0.054f, 0.062f),
+    auto neck = Shapes::blend({limb({0.f, -0.046f, -0.004f}, {0.f, -0.15f, -0.022f}, 0.054f, 0.062f),
                        limb({0.f, -0.004f, -0.012f}, {0.f, -0.10f, -0.012f}, 0.049f, 0.052f),
                        limb({0.020f, -0.13f, 0.030f}, {0.044f, -0.02f, -0.004f}, 0.010f, 0.012f)
                            .soft(0.02f),
@@ -1147,7 +1284,7 @@ void addBust(StageBuilder& builder, const HeadOptions& options, HeadParts& parts
     builder.add("Neck", std::move(neck), skin, {}, parts.bust);
 
     auto shoulders =
-        blend({limb({-0.15f, -0.19f, -0.03f}, {0.15f, -0.19f, -0.03f}, 0.062f),
+        Shapes::blend({limb({-0.15f, -0.19f, -0.03f}, {0.15f, -0.19f, -0.03f}, 0.062f),
                ball({0.f, -0.25f, -0.015f}, {0.17f, 0.12f, 0.11f}).soft(0.05f),
                limb({-0.10f, -0.155f, -0.035f}, {0.f, -0.105f, -0.035f}, 0.035f, 0.05f)
                    .soft(0.05f),
@@ -1216,7 +1353,7 @@ void addAccessories(StageBuilder& builder,
         }
 
         if (!hasGlasses)
-            worn.glasses = addGlasses(builder, set.glasses, parts.root);
+            worn.glasses = addGlasses(builder, surface, set.glasses, parts.root);
 
         if (!hasCable && set.cableRoundHead)
             worn.cable = addCableRoundHead(builder, surface, parts.root);
@@ -1248,10 +1385,20 @@ void addAccessories(StageBuilder& builder,
     parts.cups[1] = first.cups[1];
 }
 
-// Of the triangles as made: the face itself keeps all of its own, for it moves.
+// The upper lid at rest covers the top of the iris: with all of it in view the
+// eyes stare. Only a pose with wide lids shows it.
+HeadShape relaxed(HeadShape shape)
+{
+    shape.heavyLids = 0.6f + 0.4f * shape.heavyLids;
+    return shape;
+}
+
+// Of the triangles as made: the face itself keeps all of its own, for it moves,
+// and the eyes and lashes have none to spare.
 float shareOf(const std::string& mesh)
 {
-    if (mesh.starts_with("Face"))
+    if (mesh.starts_with("Face") || mesh.starts_with("Lashes")
+        || mesh.find("Eye") != std::string::npos)
         return 1.f;
 
     return mesh.starts_with("Hair") || mesh == "Ringlets" ? 0.6f : 0.5f;
@@ -1301,11 +1448,20 @@ HeadParts addHead(StageBuilder& builder,
     auto parts = HeadParts {};
     parts.root = builder.group(options.name, placement, parent);
 
-    auto surface = HeadSurface {options.shape, options.age};
+    auto surface = HeadSurface {relaxed(options.shape), options.age};
     auto net = SkinNet {surface};
-    auto skin = addPaintedSkin(builder, surface, net.getLines(), options);
+    parts.isSculpted = surface.getCage() != nullptr;
+    parts.jawDegrees = parts.isSculpted ? cageJawDegrees : HeadSurface::jawDegrees;
+    auto skin =addPaintedSkin(builder, surface, net.getLines(), options);
     parts.lowerFace.add(
         addOnFace(builder, "FaceLower", net.mesh(FaceRegion::Lower, 0), skin, parts.root));
+
+    if (parts.isSculpted)
+        parts.lowerFace.add(addOnFace(builder,
+                                      "FaceMouthLining",
+                                      net.mesh(FaceRegion::Lower, 0, true),
+                                      addLiningMaterial(builder),
+                                      parts.root));
 
     for (auto side: {0, 1})
         parts.upperFace[side].add(addOnFace(builder,
@@ -1366,7 +1522,9 @@ Vec3 skinPaintNear(const HeadSurface& surface,
             if (spot.under <= 0.f)
                 next.height += up;
 
-            sum += paintAt(surface, options, next).colour;
+            sum += surface.getCage() != nullptr
+                       ? skinDetailAt(surface, options, next, surface.point(next)).colour
+                       : paintAt(surface, options, next).colour;
         }
 
     auto mean = sum / 6.f;

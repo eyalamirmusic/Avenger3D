@@ -62,10 +62,12 @@ void blocking(double filmTime, StagePose& pose)
     how.movement = 0.4f;
     how.manner.look = singer.mouth + singer.facing + up * 0.35f;
     how.manner.frown = 0.2f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Nearly shut, unlike in face-three-quarter-right-red beside it.
+    MouthFit::fit(
+        sung.face, filmTime, {.open = 0.6f, .round = 0.2f, .wide = 0.f, .lips = 0.2f});
+    showSinger(pose, room, sung);
 }
 } // namespace
 

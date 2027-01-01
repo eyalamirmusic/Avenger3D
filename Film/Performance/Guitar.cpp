@@ -1,5 +1,7 @@
 #include "Film/Performance/Guitar.h"
 
+#include "Film/Performance/TracedGuitar.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -942,8 +944,11 @@ Gaze gazeAt(const Clock& clock,
         for (int i = -4; i <= 4; ++i)
         {
             auto weight = 0.5f + 0.5f * std::cos(pi * static_cast<float>(i) / 5.f);
-            auto hands = handsAt(clock, player, guitar, how, time + 0.16 * i);
-            sum += hands.neck.translation * weight;
+            auto when = time + 0.16 * i;
+            auto hand = how.trace
+                            ? tracedTouch(*how.trace, guitar, when, 1).point
+                            : handsAt(clock, player, guitar, how, when).neck.translation;
+            sum += hand * weight;
             weights += weight;
         }
 
@@ -1125,12 +1130,48 @@ FigurePose settledAt(const FigureParts& player,
     return poseAt({position.x, hold.floorHeight, position.z}, facing, lying);
 }
 
+// How far string `s` is out, `since` seconds after a stroke.
+float ringingAt(int s, float since, float dyingIn)
+{
+    return std::exp(-since / dyingIn)
+           * std::sin(2.f * pi * (19.f + 2.3f * static_cast<float>(s)) * since);
+}
+
 void shakeStrings(const Clock& clock,
                   const GuitarParts& guitar,
                   const GuitarPart& part,
+                  const GuitarTrace* trace,
                   double time,
                   StagePose& stage)
 {
+    // Whether the pick's path has it on this string at the time of a stroke.
+    auto isTracedOn = [&](double strokeTime, int s)
+    {
+        auto tip = tracedPickTip(*trace, guitar, strokeTime);
+        auto gap = guitar.pickPoints[0].y - guitar.pickPoints[1].y;
+        return std::abs(tip.y - guitar.pickPoints[static_cast<std::size_t>(s)].y) < 0.5f * gap;
+    };
+
+    if (trace && !trace->strokes.empty())
+    {
+        auto swings = std::array<float, Props::guitarStringCount> {};
+
+        for (const auto& stroke: trace->strokes)
+        {
+            auto since = static_cast<float>(time - stroke.time);
+
+            for (int s = 0; s < Props::guitarStringCount; ++s)
+                if (since >= 0.f && since < 1.f && isTracedOn(stroke.time, s))
+                    swings[static_cast<std::size_t>(s)] =
+                        std::min(part.energy, 1.f) * ringingAt(s, since, 0.24f);
+        }
+
+        for (std::size_t s = 0; s < swings.size(); ++s)
+            stage.turn(guitar.strings[s], turnZ(0.2f * swings[s]));
+
+        return;
+    }
+
     auto last = strokeAtOrBefore(part, static_cast<int>(std::floor(clock.phaseAt(time))));
 
     for (int s = 0; s < Props::guitarStringCount; ++s)
@@ -1146,14 +1187,14 @@ void shakeStrings(const Clock& clock,
             if (drive <= 0.f || since < 0.f)
                 continue;
 
-            auto isHit = part.style == GuitarStyle::SingleNotes
+            auto isHit = trace ? isTracedOn(clock.timeOf(n), s)
+                         : part.style == GuitarStyle::SingleNotes
                              ? leadNote(part, n).string == s
                              : part.style != GuitarStyle::Muted || s < 3;
             auto ringing = part.style == GuitarStyle::Muted ? 0.05f : 0.24f;
 
             if (isHit)
-                swing += drive * std::exp(-since / ringing)
-                         * std::sin(2.f * pi * (19.f + 2.3f * static_cast<float>(s)) * since);
+                swing += drive * ringingAt(s, since, ringing);
         }
 
         stage.turn(guitar.strings[static_cast<std::size_t>(s)], turnZ(0.2f * swing));
@@ -1164,6 +1205,70 @@ void shakeStrings(const Clock& clock,
 Quat pickTurn()
 {
     return handTurn({1.f, 0.f, 0.f}, {0.f, 0.f, 1.f});
+}
+
+// -1 to 1 through the strokes of a traced hand: down on the even sixteenths, up
+// on the others, over the string at each.
+float tracedStrokeAt(const Clock& clock, const GuitarPart& part, double time)
+{
+    auto phase = clock.phaseAt(time);
+    return busyAt(clock, part, phase) * -std::sin(pi * static_cast<float>(std::fmod(phase, 2.0)));
+}
+
+// Both hands of playGuitar(), after a trace.
+void playTraced(const FigureParts& player,
+                FigurePose& pose,
+                const GuitarParts& guitar,
+                const TRS& place,
+                const GuitarPlaying& how,
+                const Clock& clock,
+                double time,
+                StagePose& stage)
+{
+    const auto& trace = *how.trace;
+
+    if (how.isFretting)
+        fretTraced(player, pose, guitar, place, trace, time);
+
+    if (!how.isPicking)
+        return;
+
+    auto stroke = trace.strokes.empty() ? tracedStrokeAt(clock, how.part, time)
+                                        : tracedStroke(trace, time);
+    auto held = pickTraced(player, pose, guitar, place, trace, time, stroke);
+    shakeStrings(clock, guitar, how.part, &trace, time, stage);
+
+    // Most of the pick is inside the fist, so it is drawn smaller about its tip.
+    constexpr auto size = 0.65f;
+
+    if (how.pick.isValid())
+        stage.place(how.pick,
+                    combined(held, at({0.f, 0.f, pickLength * (1.f - size)}, pickTurn(), size)));
+}
+
+// The most a pressed fingertip is off its place, in metres.
+float tracedMiss(const FigureParts& player,
+                 const FigurePose& played,
+                 const GuitarParts& guitar,
+                 const TRS& place,
+                 const GuitarTrace& trace,
+                 double time)
+{
+    auto worst = 0.f;
+
+    for (std::size_t i = 0; i < fingers.size(); ++i)
+    {
+        auto touch = tracedTouch(trace, guitar, time, i);
+
+        if (touch.press < 0.99f)
+            continue;
+
+        auto tip = fingertipOf(player, played, Side::Left, fingers[i]);
+        auto wanted = pointIn(place, touch.point + touch.normal * tip.radius);
+        worst = std::max(worst, length(tip.centre - wanted));
+    }
+
+    return worst;
 }
 } // namespace
 
@@ -1223,6 +1328,13 @@ FigurePose playGuitar(const FigureParts& player,
     auto clock = Clock {how.song};
     auto pose = alive(player, base, clock, how, filmTime);
     lookAndNod(clock, player, pose, guitar, guitarPlace, how, filmTime);
+
+    if (how.trace)
+    {
+        playTraced(player, pose, guitar, guitarPlace, how, clock, filmTime, stage);
+        return pose;
+    }
+
     auto hands = handsAt(clock, player, guitar, how, filmTime);
 
     if (how.isFretting)
@@ -1231,7 +1343,7 @@ FigurePose playGuitar(const FigureParts& player,
     if (how.isPicking)
     {
         pickHandOn(player, pose, guitar, guitarPlace, hands);
-        shakeStrings(clock, guitar, partAt(how, filmTime), filmTime, stage);
+        shakeStrings(clock, guitar, partAt(how, filmTime), nullptr, filmTime, stage);
 
         if (how.pick.isValid())
         {
@@ -1317,6 +1429,14 @@ GuitarFit measureGuitar(const FigureParts& player,
     auto fit = GuitarFit {.body = bodyGap(player, played, guitarPlace)};
     auto thigh = rightThigh(player, played);
     fit.lap = eacp::Maths::dot(guitarPlace.translation - thigh.start, thigh.up);
+
+    if (how.trace)
+    {
+        fit.frettingMiss =
+            tracedMiss(player, played, guitar, guitarPlace, *how.trace, filmTime);
+        return fit;
+    }
+
     auto hands = handsAt(Clock {how.song}, player, guitar, how, filmTime);
 
     for (std::size_t i = 0; how.isFretting && i < 4; ++i)
@@ -1354,6 +1474,16 @@ Vector<double> guitarStrokes(double from, double to, const GuitarPlaying& how)
 {
     auto clock = Clock {how.song};
     auto times = Vector<double> {};
+
+    if (how.trace && !how.trace->strokes.empty())
+    {
+        for (const auto& stroke: how.trace->strokes)
+            if (stroke.time >= from && stroke.time < to)
+                times.add(stroke.time);
+
+        return times;
+    }
+
     auto last = static_cast<int>(std::ceil(clock.phaseAt(to)));
 
     for (int n = static_cast<int>(std::floor(clock.phaseAt(from))); n <= last; ++n)

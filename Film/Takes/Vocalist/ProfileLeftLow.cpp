@@ -65,10 +65,17 @@ void blocking(double filmTime, StagePose& pose)
     // Over to the far shoulder: he is seen from still further below.
     how.manner.tilt = -15.f;
     how.manner.chinUp = -4.f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Shot 030 opens wider; his lips never quite meet.
+    MouthFit::fit(
+        sung.face,
+        filmTime,
+        {.least = 0.14f, .round = 0.2f, .wide = 0.4f},
+        {{.from = 38.95,
+          .to = 39.3,
+          .mouth = {.jawOpen = 0.8f, .mouthWide = 0.1f, .upperLipRaise = 0.25f}}});
+    showSinger(pose, room, sung);
 }
 
 Look look()

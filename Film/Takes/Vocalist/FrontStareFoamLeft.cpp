@@ -52,11 +52,14 @@ void blocking(double filmTime, StagePose& pose)
     how.movement = 0.4f;
     how.intensity = 0.5f;
     how.manner.look = view().eye;
-    how.manner.stare = 0.15f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    how.manner.stare = 0.7f;
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // His lips stay a little apart.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.least = 0.32f, .round = 0.8f, .wide = 0.f, .lips = 0.f});
+    showSinger(pose, room, sung);
 }
 } // namespace
 

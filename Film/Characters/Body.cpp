@@ -81,7 +81,8 @@ public:
               Materials::skin(builderToUse,
                               {.tone = optionsToUse.skin,
                                .variation = 0.6f,
-                               .shine = optionsToUse.skinShine})))
+                               .shine = optionsToUse.skinShine,
+                               .grazing = 0.25f})))
     {
     }
 

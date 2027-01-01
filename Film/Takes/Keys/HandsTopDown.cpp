@@ -1,4 +1,7 @@
-#include "Film/Takes/Keys/ReachingHands.h"
+#include "Film/Performance/Keys.h"
+#include "Film/Stages/ControlRoomCast.h"
+#include "Film/Takes/Keys/HandsTopDownTrace.h"
+#include "Film/Takes/Keys/KeyboardShot.h"
 
 // Shot 066: the hands from straight above, a little from the panel's side.
 namespace Avenger
@@ -19,27 +22,31 @@ CameraPose camera(double)
     return shot.camera();
 }
 
-HandMoment toLap(Characters::Side side, double from)
+HandMoment offTheKeys(Characters::Side side, double from)
 {
-    return {.side = side, .from = from, .to = 87.0, .action = HandAction::Lap, .ease = 0.42};
+    return {
+        .side = side, .from = from, .to = 87.0, .action = HandAction::OverLap, .ease = 0.21};
 }
 
-// One chord in each hand, pressed again now and then; then both hands leave the
-// keys towards the player.
+// Every finger where the footage has it; then both hands leave the keys towards
+// the player, the left one first.
 KeysPlaying playing()
 {
-    auto how = KeysPlaying {.left = {.keys = {17.3f, 21.4f},
-                                     .part = KeysPart::HeldChords,
-                                     .strikes = {84.3, 84.76}},
-                            .right = {.keys = {24.5f, 29.6f},
-                                      .part = KeysPart::HeldChords,
-                                      .strikes = {84.3, 84.76}},
-                            .bend = 2.f,
-                            .headbang = 0.f,
-                            .glances = 0.f};
+    return {.leftTrace = HandsTopDownTrace::left(),
+            .rightTrace = HandsTopDownTrace::right(),
+            .handMoments = {offTheKeys(Characters::Side::Left, 85.18),
+                            offTheKeys(Characters::Side::Right, 85.25)},
+            .bend = 2.f,
+            .headbang = 0.f,
+            .glances = 0.f};
+}
 
-    how.handMoments = {toLap(Characters::Side::Left, 85.11), toLap(Characters::Side::Right, 85.16)};
-    return how;
+// Its keys were lifted from their own height, and playKeys() has to know.
+TRS keyboardPlace()
+{
+    auto place = shot.keyboard();
+    place.translation.y += shot.keyTopHeight - controlRoomStage().keyboard.keyTopHeight;
+    return place;
 }
 
 void blocking(double filmTime, StagePose& pose)
@@ -50,7 +57,11 @@ void blocking(double filmTime, StagePose& pose)
 
     static const auto how = playing();
     auto base = atKeyboard(pose, stage, {.distance = 0.6f, .towardsBass = -0.04f, .lean = 6.f});
-    playReaching(pose, shot, base, filmTime, how, 0.036f);
+    const auto& player = stage.performers.keys;
+    applyFigurePose(
+        pose,
+        player,
+        playKeys(player, stage.keyboard, keyboardPlace(), base, filmTime, how, pose));
 }
 
 Look look()

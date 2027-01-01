@@ -32,6 +32,9 @@ using Characters::Side;
 using EACPModels::Vector;
 using Props::GuitarParts;
 
+// Hands read off the footage: see TracedGuitar.h.
+struct GuitarTrace;
+
 enum class GuitarStyle
 {
     // Shapes held for a bar or so, strummed.
@@ -133,6 +136,11 @@ struct GuitarPlaying
 
     // Degrees the fretting forearm comes from the headstock's side.
     float slant = 24.f;
+
+    // Both hands follow this instead of `part` and `moments`, which then only say
+    // how hard the strokes are. It has to outlive the call; `frettingSide` and
+    // `slant` have no say. GuitarNotes.h makes one from the song's own notes.
+    const GuitarTrace* trace = nullptr;
 
     // From addGuitarPick(), or none.
     NodeHandle pick;

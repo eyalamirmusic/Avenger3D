@@ -1,4 +1,4 @@
-#include "Film/Takes/Guitarist/SeatedGuitar.h"
+#include "Film/Takes/Guitarist/SeatedBodyFrontPhrase.h"
 
 // Shot 094: chest to lap from the front, the whole guitar body and both hands,
 // the flight case beside him.
@@ -6,28 +6,11 @@ namespace Avenger
 {
 namespace
 {
-constexpr auto shot = SeatedGuitarShot {.yaw = 91.f,
-                                        .rise = 20.3f,
-                                        .faceUp = 35.4f,
-                                        .eye = {0.284f, 0.252f, 0.222f},
-                                        .heading = -116.f,
-                                        .down = 17.f,
-                                        .roll = 2.f,
-                                        .fieldOfView = 46.f,
-                                        .forward = -4.f,
-                                        .lean = 20.f,
-                                        .aside = 0.15f,
-                                        .sunk = 0.04f};
-
-const SeatedGuitarist& seated()
-{
-    static const auto player = sitOnSofaWithGuitar(shot, sofaSeatInShorts());
-    return player;
-}
+using SeatedBodyFront::seated;
 
 CameraPose camera(double)
 {
-    return shot.camera(seated().guitar.translation);
+    return SeatedBodyFront::shot.camera(seated().guitar.translation);
 }
 
 // Fast picking without a rest, the left hand above the twelfth fret.
@@ -38,12 +21,9 @@ void blocking(double filmTime, StagePose& pose)
                pose,
                seated(),
                {.part = {.style = Performance::GuitarStyle::SingleNotes,
-                         .fret = 15.f,
-                         .wander = 3.f,
-                         .energy = 0.6f,
-                         .fill = 1.f,
-                         .change = 8},
-                .rock = 0.4f},
+                         .energy = 0.6f},
+                .rock = 0.4f,
+                .trace = &SeatedBodyFront::trace()},
                "emblem-shorts");
     hideStrap(pose);
     openCupboardSide(pose);

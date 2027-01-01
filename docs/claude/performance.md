@@ -131,6 +131,42 @@ applyFigurePose(stage, player, playGuitar(player, guitar, place, base, filmTime,
   the elbow, single notes from the wrist. Chords change on the strongest stroke near each
   `change`; the shapes and lines are invented. Head and back go with every fourth sixteenth
   (`beatOffset` sets which); eyes follow the fretting hand's average.
+- `trace` (`TracedGuitar.h`): both hands follow keyframes instead of `part`. A `GuitarTrace` has the
+  string, fret and touch of each finger (`frets`), the thumb and how the hand lies (`holds`), the
+  pick's string and place (`picks`) and optionally the `strokes`; without those it strokes every
+  sixteenth. Keep it in a `static const`: only its address is held. For a left hand on the neck.
+
+**The song's own notes** (`GuitarNotes.h`; example: `guitarist/seated-front-high`):
+
+```cpp
+static const auto trace = guitarTrace(
+    solveFrets(songGuitarNotes(5.8, 11.9), {.hints = {{5.8, 6.f}}}),
+    {.thumb = ThumbPlace::OverTheTop, .alongNeck = 0.15f});
+```
+
+- Notes exist for 5.8 to 20, 90 to 105, 110 to 115, 119 to 130 and 165 to 170 s. They were
+  transcribed from the recording: check them against the footage, as another take may show another
+  part or another moment of the song.
+- `hints` say from when the footage has the index finger at which fret. Give them whenever the frets
+  can be counted (dots at 3, 5, 7, 9 and 12): the same notes can be played in several places.
+- How the hand holds itself is worked out (`FrettingPosture.h`): the constants at the top of its
+  `.cpp` say how far it may go from its usual place and from easy curls. Floating fingers follow the
+  pressing ones, so a trace's floating places are only wishes.
+- `NotesHand` fits the hand to the footage: `elbow` turns the forearm (default behind the neck and
+  below it; negative x brings it towards the body). It cannot come from below while the shoulder is
+  too high over the neck: lower him with `SeatedGuitarShot::sunk` and `aside`, as
+  `SeatedFrontHighRiff.h` does. `palmShift` moves the palm, `palmSteadiness`
+  (seconds) keeps it in place while the fingers reach.
+- `grip = PickGrip::LevelHand` is a picking hand seen from the front, its knuckles in a row;
+  `early` lets the fingers land well before a note that follows a longer one. Example of both:
+  `SeatedBodyFrontPhrase.h`.
+- Ask for notes a little past the shot's end, so that the hands already go to the next one.
+
+### Keys read off the footage
+
+`KeysPlaying::leftTrace` and `rightTrace` (`TracedKeys.h`) give a hand its fingers' keys and touches
+at film times; a hand with a trace plays nothing of its own, but hand moments still take it away.
+Example: `Film/Takes/Keys/HandsTopDownTrace.h`.
 
 ### Bass
 

@@ -48,10 +48,16 @@ void blocking(double filmTime, StagePose& pose)
     how.movement = 0.7f;
     how.manner.look = lens.eye + right * 0.4f;
     how.manner.frown = 0.5f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Shouts that the score has too small.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.wide = 0.7f, .lids = 0.1f},
+                  {{.from = 154.85, .to = 155.15, .mouth = MouthFit::shout(1.f)},
+                   {.from = 167.75, .to = 168.05, .mouth = MouthFit::shout(1.2f)},
+                   {.from = 168.95, .to = 169.25, .mouth = MouthFit::shout(0.55f, 0.4f)}});
+    showSinger(pose, room, sung);
 }
 
 Look look()

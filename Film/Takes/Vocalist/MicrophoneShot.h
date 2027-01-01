@@ -3,6 +3,7 @@
 #include "Film/Core/Take.h"
 #include "Film/Performance/Vocals.h"
 #include "Film/Stages/LiveRoomCast.h"
+#include "Film/Takes/Vocalist/MouthFit.h"
 
 #include <algorithm>
 #include <cmath>

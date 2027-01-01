@@ -2,6 +2,7 @@
 
 #include "Film/Characters/Nape.h"
 #include "Film/Characters/NeckFold.h"
+#include "Film/Characters/WristSkin.h"
 
 #include <algorithm>
 #include <cmath>
@@ -144,6 +145,26 @@ Fingertip placed(const Fingertip& tip, const TRS& wrist)
             .centre = pointIn(wrist, tip.centre),
             .radius = tip.radius};
 }
+
+void addWrist(StageBuilder& builder, const FigureParts& figure, Side side)
+{
+    auto name = std::string {side == Side::Left ? "Left" : "Right"};
+    const auto& hand = side == Side::Left ? figure.left : figure.right;
+    const auto& nodes = builder.getModel().nodes;
+    auto twist = figure.body.joint(on(side, Joint::LeftForearmTwist));
+
+    for (auto child: nodes[twist.index].children)
+        if (nodes[child].name == name + "LowerForearmSkin")
+        {
+            addWristSkin(builder,
+                         name + "Wrist",
+                         {.lowerForearm = NodeHandle {child},
+                          .palm = hand.root,
+                          .wrist = figure.body.skeleton.bindOf(on(side, Joint::LeftHand)),
+                          .scale = hand.skeleton.scale});
+            return;
+        }
+}
 } // namespace
 
 TRS combined(const TRS& parent, const TRS& child)
@@ -203,11 +224,16 @@ FigureParts addFigure(StageBuilder& builder, const FigureOptions& options)
     auto hand = HandOptions {};
     hand.size = 0.19f * s * options.handSize;
     hand.thickness = options.fingerThickness;
+    hand.boniness = options.handBoniness;
+    hand.veins = options.handVeins;
     hand.tone = options.head.skinTone;
     hand.side = HandSide::Left;
     parts.left = addHand(builder, hand, parts.body.wrists.left);
     hand.side = HandSide::Right;
     parts.right = addHand(builder, hand, parts.body.wrists.right);
+
+    for (auto side: sides)
+        addWrist(builder, parts, side);
 
     const auto& model = builder.getModel();
     auto placeOf = [&](NodeHandle node)

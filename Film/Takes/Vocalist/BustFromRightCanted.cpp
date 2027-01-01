@@ -59,10 +59,18 @@ void blocking(double filmTime, StagePose& pose)
     how.manner.look = lens.eye + turnY(lens.heading + 180.f) * Vec3 {0.45f, -0.1f, 0.f};
     how.manner.turn = 6.f;
     how.manner.frown = 0.4f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Shot 092 is sung with the teeth showing and the eyes nearly shut.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.lids = 0.12f},
+                  {{.from = 111.15, .to = 111.5, .mouth = MouthFit::shout(1.15f)},
+                   {.from = 117.4,
+                    .to = 118.0,
+                    .mouth = MouthFit::shout(0.5f, 0.6f),
+                    .lids = 0.35f}});
+    showSinger(pose, room, sung);
 }
 
 Look look()

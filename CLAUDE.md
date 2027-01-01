@@ -27,6 +27,7 @@ and played by MakeASound, both on eacp. Sets and characters are built procedural
 - Read `docs/claude/kit-canvas.md` when drawing prints, screens, labels or other 2D pictures.
 - Read `docs/claude/characters.md` (and `characters-body.md`, `-hands.md`, `-heads.md`) when
   placing, posing or animating a person.
+- Read `docs/claude/characters-skin.md` when changing the singer's skin, moles, shine or lids at rest.
 - Read `docs/claude/takes.md` when writing a take or matching one to the footage.
 - Read `docs/claude/song-map.md` when animating a performance in time with the music.
 - Read `docs/claude/compositor.md` when working on panels, stills or the film sequence.

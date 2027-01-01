@@ -1,3 +1,4 @@
+#include "Film/Kit/Materials/FloatImage.h"
 #include "Film/Takes/Vocalist/TabletShot.h"
 
 // Shots 059 to 066: from below, he shouts up into the hanging microphone and
@@ -86,6 +87,13 @@ void blocking(double filmTime, StagePose& pose)
     // His right fist shows beyond the tablet's left edge, behind it.
     const auto& figure = room.performers.singer;
     auto sung = Performance::sing(figure, singer.pose, filmTime, how);
+
+    // He shouts here, the mouth as far open as it goes and more tall than wide.
+    auto shout = smoothStep(0.2f, 0.5f, sung.face.jawOpen);
+    sung.face.jawOpen *= 1.f + 1.1f * shout;
+    sung.face.mouthRound = std::max(sung.face.mouthRound, 0.25f);
+    sung.face.mouthWide *= 0.4f;
+    sung.face.upperLipRaise += 0.25f * shout;
     TabletShot::reachBehind(figure,
                             sung,
                             Characters::Side::Right,

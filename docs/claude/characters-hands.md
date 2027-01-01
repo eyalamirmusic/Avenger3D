@@ -19,11 +19,21 @@ The wrist's section is an ellipse of 0.054 x 0.038 m, and the hand ends there in
 round about the bending axis, as the forearm's end is: so a bent wrist shows no edge. Turn the wrist
 node with the body; `HandPose::wristBend` and `wristTilt` come on top.
 
+On a figure, `WristSkin.cpp` cuts hand and forearm short and joins them with one skinned mesh, so no
+edge runs across a bent wrist. It is built as a speck, as a shirt's shoulders are (`characters-body.md`);
+a rigid core stands in for it in traced light. A finger's root takes the palm's colour and normals.
+
 ## Options
 
 `side`, `size` (0.19 m, wrist to middle fingertip), `thickness` of the fingers (1), `tone`,
-`nailLength` (metres past the fingertip). About 25,000 triangles: modelled with four times as many,
-then `lightened`. The same options in one stage share meshes.
+`nailLength` (metres past the fingertip), `boniness` (knuckles, tendons, lean fingers) and `veins`,
+both 0 to 1; on a figure `handBoniness` and `handVeins`, set per person in `castFigure`. About 25,000
+triangles: modelled with four times as many, then `lightened`. The same options in one stage share
+meshes.
+
+Knuckle heads, dips and lean fingers are geometry (`Hand.cpp`); tendons, veins, creases, nail folds
+and pores are one 2048 px picture set per boniness and vein strength (`HandDetail.cpp`), in which
+every part has a chart: a new part needs one too.
 
 ## Joints
 

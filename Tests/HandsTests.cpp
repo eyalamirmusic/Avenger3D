@@ -1,4 +1,4 @@
-#include "Film/Characters/Hand.h"
+#include "Film/Characters/Figure.h"
 #include "Film/Kit/Shapes/MeshOps.h"
 
 #include <NanoTest/NanoTest.h>
@@ -130,6 +130,100 @@ auto handBuilds = test("Hands/buildsAtItsStatedSize") = []
     check(std::abs(small.boundsIn(straight).maximum.z - 0.17f) < 0.003f);
 };
 
+auto bonyHands = test("Hands/bonyHandsKeepTheirJointsAndTheirSize") = []
+{
+    auto straight = HandPose {};
+    straight.thumb.spread = 0.f;
+
+    for (auto boniness: {0.f, 1.f})
+    {
+        auto hand = TestHand {{.boniness = boniness, .veins = boniness}};
+        auto bounds = hand.boundsIn(straight);
+        check(std::abs(bounds.maximum.z - 0.19f) < 0.003f);
+        check(bounds.maximum.y < 0.0202f);
+        check(hand.triangles() < 26000);
+
+        for (size_t finger = 0; finger < 5; ++finger)
+            for (size_t part = 0; part < 3; ++part)
+            {
+                auto placeOf = [&](TestHand& each)
+                {
+                    auto node = each.parts.fingers[finger][part].index;
+                    return each.builder.getModel().nodes[node].local.translation;
+                };
+                check(length(placeOf(hand) - placeOf(rightHand())) < 1e-6f);
+            }
+
+        // The pads stay where the strings and the keys are.
+        auto pose = keyboardHand(hand.parts.skeleton);
+        auto evaluated = hand.posed(pose);
+
+        for (auto finger: allFingers)
+        {
+            auto tip = fingertip(hand.parts.skeleton, pose, finger);
+            auto node = hand.parts.fingers[size_t(finger)][2].index;
+            auto matrix = evaluated.worldMatrixOf(node);
+            const auto& mesh = hand.meshOf(node);
+            auto nearest = 1.f;
+
+            // The middles of the triangles: a flat pad needs few corners.
+            for (int i = 0; i < mesh.indices.size(); i += 3)
+            {
+                auto middle = Vec3 {};
+
+                for (int j = 0; j < 3; ++j)
+                    middle += mesh.vertices[int(mesh.indices[i + j])].position / 3.f;
+
+                nearest = std::min(
+                    nearest, length(transformPoint(matrix, middle) - tip.position));
+            }
+
+            check(nearest < 0.001f);
+        }
+    }
+};
+
+auto handPicture = test("Hands/everyPieceOfSkinHasItsPlaceInThePicture") = []
+{
+    auto& hand = rightHand();
+    const auto& model = hand.builder.getModel();
+
+    for (int node = 0; node < hand.nodeCount(); ++node)
+    {
+        if (model.nodes[node].meshIndex < 0)
+            continue;
+
+        const auto& mesh = hand.meshOf(node);
+
+        if (model.materials[mesh.materialIndex].name != "HandSkin")
+            continue;
+
+        auto stretched = 0;
+
+        for (const auto& vertex: mesh.vertices)
+        {
+            check(vertex.uv0.x > 0.f && vertex.uv0.x < 0.36f);
+            check(vertex.uv0.y > 0.f && vertex.uv0.y < 0.36f);
+        }
+
+        // The palm's pieces have hidden faces where they are cut apart.
+        if (node == hand.parts.root.index || node == hand.parts.palmEdge.index)
+            continue;
+
+        // No triangle runs right across a chart.
+        for (int i = 0; i < mesh.indices.size(); i += 3)
+            for (int j = 0; j < 3; ++j)
+            {
+                const auto& a = mesh.vertices[int(mesh.indices[i + j])];
+                const auto& b = mesh.vertices[int(mesh.indices[i + (j + 1) % 3])];
+                stretched += std::abs(a.uv0.x - b.uv0.x) > 0.045f ? 1 : 0;
+            }
+
+        // But for those round the points where a chart is pinched together.
+        check(stretched < 8);
+    }
+};
+
 auto handsShareMeshes = test("Hands/equalHandsShareTheirMeshes") = []
 {
     auto builder = StageBuilder {};
@@ -212,7 +306,9 @@ auto tipsMatch = test("Hands/fingertipsAreWhereTheMeshIs") = []
                        hand.parts.fingers[size_t(finger)][2].index,
                        [&](const Vec3& point)
                        { nearest = std::min(nearest, length(point - tip.position)); });
-            check(nearest < 0.001f);
+            // To the nearest vertex, not the surface: each compiler's simplified
+            // mesh keeps other ones (up to 0.96 mm with clang and gcc, 1.13 with MSVC).
+            check(nearest < 0.0015f);
             check(std::abs(length(tip.normal) - 1.f) < 1e-4f);
         }
     }
@@ -405,6 +501,44 @@ auto fistIsClean = test("Hands/fullCurlStaysOutsideThePalm") = []
         auto tip = fingertip(hand.parts.skeleton, fistHand(), finger);
         check(tip.centre.y < -0.016f);
         check(tip.centre.y > -0.045f);
+    }
+};
+
+auto wristSkins = test("Hands/oneSkinJoinsHandAndForearm") = []
+{
+    auto builder = StageBuilder {};
+    auto figure = addFigure(builder, {});
+    const auto& model = builder.getModel();
+
+    for (std::string side: {"Left", "Right"})
+    {
+        auto skins = 0;
+        const auto& hand = side == "Left" ? figure.left : figure.right;
+
+        for (const auto& node: model.nodes)
+        {
+            if (node.name != side + "WristSkin")
+                continue;
+
+            ++skins;
+            const auto& skin = model.skins[node.skinIndex];
+            const auto& mesh = model.meshes[node.meshIndex].primitives[0];
+            check(skin.joints.size() == 2);
+            check(skin.joints[1] == hand.root.index);
+            check(mesh.indices.size() / 3 < 2500);
+
+            // Its normals point away from the arm's axis, and it lies round the
+            // wrist, as thick as that is.
+            for (const auto& vertex: mesh.vertices)
+            {
+                auto point = transformPoint(skin.inverseBindMatrices[1], vertex.position);
+                auto radius = std::hypot(point.x, point.y);
+                check(radius > 0.014f && radius < 0.036f);
+                check(point.x * vertex.normal.x + point.y * vertex.normal.y > 0.f);
+            }
+        }
+
+        check(skins == 1);
     }
 };
 

@@ -56,6 +56,8 @@ float hairline(HairStyle style, float azimuth)
     static constexpr float angles[] = {0.f, 30.f, 50.f, 62.f, 74.f, 84.f, 108.f, 124.f, 180.f};
     static constexpr float neat[] = {
         0.139f, 0.137f, 0.126f, 0.108f, 0.056f, 0.078f, 0.080f, 0.032f, 0.010f};
+    static constexpr float swept[] = {
+        0.146f, 0.142f, 0.126f, 0.092f, 0.040f, 0.050f, 0.050f, 0.012f, -0.012f};
     static constexpr float low[] = {
         0.136f, 0.133f, 0.120f, 0.092f, 0.040f, 0.050f, 0.050f, 0.012f, -0.012f};
     static constexpr float tossed[] = {
@@ -79,8 +81,13 @@ float hairline(HairStyle style, float azimuth)
         return alongAngles(angles, shorn, turn) + 0.008f * frayed;
     }
 
-    auto isLong = style == HairStyle::BigCurls || style == HairStyle::SideFringe;
-    return isLong ? alongAngles(angles, low, turn) : alongAngles(angles, neat, turn);
+    if (style == HairStyle::SideFringe)
+    {
+        auto uneven = Noise::fractal({azimuth / 360.f + 0.5f, 0.5f}, {44, 4}, 2, 55);
+        return alongAngles(angles, swept, turn) + 0.005f * uneven * smoothStep(68.f, 54.f, turn);
+    }
+
+    return style == HairStyle::BigCurls ? alongAngles(angles, low, turn) : alongAngles(angles, neat, turn);
 }
 
 struct Root
@@ -693,18 +700,25 @@ float straightEnds(float azimuth)
     static constexpr float angles[] = {
         -180.f, -125.f, -100.f, -78.f, -64.f, -48.f, -28.f, 0.f, 20.f, 45.f, 62.f, 78.f, 100.f,
         125.f,  180.f};
-    static constexpr float heights[] = {-0.015f, -0.010f, 0.030f, 0.052f, 0.074f,
-                                        0.087f,  0.095f,  0.107f, 0.121f, 0.108f,
-                                        0.084f,  0.054f,  0.030f, -0.010f, -0.015f};
+    static constexpr float heights[] = {-0.024f, -0.018f, 0.012f, 0.040f, 0.066f,
+                                        0.076f,  0.088f,  0.101f, 0.118f, 0.102f,
+                                        0.074f,  0.044f,  0.012f, -0.018f, -0.024f};
     return alongAngles(angles, heights, azimuth);
 }
 
 // How far the outside of straight hair is from the scalp. Headphones press it down
-// under their band; before it, it keeps its volume.
+// under their band and cups; before and behind them it keeps its volume.
 float straightDepth(const Vec3& place, bool isPressed)
 {
-    auto top = isPressed ? 0.0125f + 0.0085f * smoothStep(0.018f, 0.055f, place.z) : 0.021f;
-    return 0.0078f + (top - 0.0078f) * topShare(place);
+    auto top = topShare(place);
+    auto loose = 0.0180f + 0.0070f * top;
+
+    if (!isPressed)
+        return loose;
+
+    auto pressed = 0.0070f + 0.0045f * top;
+    return pressed
+           + (loose - pressed) * smoothStep(0.012f, 0.044f, std::abs(place.z + 0.004f));
 }
 
 // From the parting across the top, then down, at the temples a little back.
@@ -719,7 +733,14 @@ Vec3 straightFlow(const Vec3& place)
             0.5f * front * (1.f - low) - 0.12f * low * (1.f - back) - 0.5f * back};
 }
 
-struct StraightHair
+// The way out of the head there, for shading.
+Vec3 outOfHead(const Vec3& place)
+{
+    return normalize(place - Vec3 {0.f, std::min(place.y, 0.085f), -0.012f});
+}
+
+// A lock of wavy hair: its middle, and how it differs from its neighbours.
+struct Lock
 {
     // How far out it lies, as a share of the hair's depth, and more in metres.
     float layer = 1.f;
@@ -729,24 +750,30 @@ struct StraightHair
     // Off the common flow, and its end off the common edge, in metres.
     float sway = 0.f;
     float past = 0.f;
-    float width = 0.003f;
+
+    // Its waves, and how far its tip turns out, in metres.
+    float wave = 0.f;
+    float phase = 0.f;
+    float flick = 0.f;
     float shade = 1.f;
-    float seed = 0.f;
 };
 
-Primitive makeStraightHair(const HeadSurface& surface,
-                           const Root& root,
-                           const StraightHair& hair,
-                           bool isPressed)
+struct LockPath
+{
+    Vector<Vec3> places;
+    Vector<float> heights;
+};
+
+LockPath followLock(const HeadSurface& surface, Vec3 place, const Lock& lock, bool isPressed)
 {
     constexpr auto step = 0.004f;
-    auto fine = Vector<Vec3> {};
-    auto place = root.place;
+    constexpr auto waveLength = 0.056f;
+    auto path = LockPath {};
 
-    for (auto gone = 0.f; gone < hair.reach; gone += step)
+    for (auto gone = 0.f; gone < lock.reach; gone += step)
     {
         auto azimuth = std::atan2(place.x, place.z) / radians;
-        auto end = straightEnds(azimuth) - hair.past;
+        auto end = straightEnds(azimuth) - lock.past;
 
         // Never over his eyes.
         if (place.z > 0.045f)
@@ -754,128 +781,185 @@ Primitive makeStraightHair(const HeadSurface& surface,
 
         auto above = place.y - end;
 
-        if (above < 0.f && fine.size() > 2)
+        if (above < 0.f && path.places.size() > 2)
             break;
 
-        // The root is under the others; the ends come back to the skin.
-        auto height = straightDepth(place, isPressed) * hair.layer
+        // The root is under the others; the tip comes back to the skin or turns out.
+        auto tip = smoothStep(0.026f, 0.f, std::min(above, lock.reach - gone));
+        auto height = straightDepth(place, isPressed) * lock.layer
                           * (0.45f + 0.55f * smoothStep(0.f, 0.022f, gone))
-                          * (0.45f + 0.55f * smoothStep(0.f, 0.030f, above))
-                      + hair.extra * smoothStep(0.f, 0.03f, gone);
+                          * (1.f - 0.45f * tip)
+                      + lock.extra * smoothStep(0.f, 0.03f, gone) + lock.flick * tip;
         place = overScalp(surface, place, height);
-        fine.add(place);
+        path.places.add(place);
+        path.heights.add(height);
 
-        auto out = normalize(place - Vec3 {0.f, std::min(place.y, 0.085f), -0.012f});
+        auto out = outOfHead(place);
         auto along = straightFlow(place);
         along = normalize(along - out * dot(along, out));
-        place += normalize(along + cross(out, along) * hair.sway) * step;
+        auto wave = lock.wave * std::sin(2.f * pi * gone / waveLength + lock.phase)
+                    * smoothStep(0.f, 0.04f, gone);
+        place += normalize(along + cross(out, along) * (lock.sway + wave)) * step;
     }
 
-    // As many steps as its length needs.
-    auto last = fine.size() - 1;
-    auto steps = std::clamp(last / 3, 2, 6);
+    return path;
+}
+
+// One ribbon of a lock. `aside` is its root's place from the lock's middle, of
+// `radius` at most: the lock gathers towards its tip and is shaded as round.
+Primitive makeStrand(const HeadSurface& surface,
+                     const LockPath& lock,
+                     const Vec3& aside,
+                     float radius,
+                     float reach,
+                     float layer,
+                     float width,
+                     float shade,
+                     float seed)
+{
+    auto last = std::max(static_cast<int>(reach * static_cast<float>(lock.places.size() - 1)), 2);
+    auto steps = std::clamp(last / 3, 2, 7);
     auto path = Vector<Vec3> {};
     auto outs = Vector<Vec3> {};
 
     for (int i = 0; i <= steps; ++i)
     {
-        const auto& point = fine[i * last / steps];
-        path.add(point);
-        outs.add(normalize(point - Vec3 {0.f, std::min(point.y, 0.085f), -0.012f}));
+        auto index = i * last / steps;
+        auto t = static_cast<float>(i) / static_cast<float>(steps);
+        auto place = lock.places[index] + aside * (1.f - 0.78f * smoothStep(0.f, 1.f, t));
+        place = overScalp(surface, place, lock.heights[index] * layer);
+        path.add(place);
+        outs.add(normalize(outOfHead(place) + aside * (0.45f / radius)));
     }
 
     auto middle = outs[steps / 2];
     return makeRibbon(
         path,
-        hair.width,
+        width,
         middle,
         0.f,
-        hair.shade,
-        hair.seed,
-        {.spread = 0.18f, .rootTone = 0.8f, .isPointed = true, .outs = std::move(outs)});
+        shade,
+        seed,
+        {.spread = 0.18f, .rootTone = 0.6f, .isPointed = true, .outs = std::move(outs)});
 }
 
-// A thick, soft fringe: strands from the front of the parting down over the
-// forehead, all swept to the head's right, in locks that lie over one another.
+// The locks over the forehead, from the front of the parting: most swept across
+// it to the head's right and down past the brow at the temple, a few down the
+// other side. Longer and shorter ones lie over one another and part here and there.
 Primitive makeFringe(const HeadSurface& surface)
 {
-    constexpr auto count = 360;
-    constexpr auto inLock = 10;
-    constexpr auto steps = 7;
+    constexpr auto toTheRight = 34;
+    constexpr auto toTheLeft = 10;
+    constexpr auto inLock = 13;
+    constexpr auto steps = 6;
     auto dice = Dice {18};
     auto result = Primitive {};
-    auto lockSweep = 0.f, lockEnd = 0.f, lockLayer = 0.f, lockFrom = 0.f;
 
-    for (int i = 0; i < count; ++i)
+    for (int i = 0; i < toTheRight + toTheLeft; ++i)
     {
-        if (i % inLock == 0)
-        {
-            auto share = (static_cast<float>(i) + dice.share() * inLock) / count;
-            lockFrom = 27.f - 84.f * share;
-            lockSweep = (62.f - 36.f * share) * (0.45f + 0.65f * dice.share());
-            lockEnd = 0.007f * dice.swing();
-            lockLayer = dice.share();
-        }
-
-        // Side by side at the root, together at the tip.
-        auto beside = dice.swing();
-        auto from = lockFrom + 5.f * beside;
-        auto sweep = lockSweep + 3.2f * beside + 2.f * dice.swing();
-        auto start = surface.domeHeight(47.f + 16.f * dice.share());
+        auto isLeft = i >= toTheRight;
+        auto share = isLeft ? (static_cast<float>(i - toTheRight) + dice.share()) / toTheLeft
+                            : (static_cast<float>(i) + dice.share()) / toTheRight;
+        auto from = isLeft ? 16.f + 40.f * share : 32.f - 82.f * share;
+        auto sweep = isLeft ? -(34.f - 14.f * share) : 62.f - 36.f * share;
+        sweep *= 0.8f + 0.4f * dice.share();
+        auto drop = 0.008f * dice.swing() - (isLeft ? 0.f : 0.008f);
+        auto layer = dice.share();
+        auto wave = 3.f + 5.f * dice.share();
+        auto phase = 2.f * pi * dice.share();
+        auto flick = 0.007f * dice.share();
+        auto lockShade = 0.8f + 0.4f * dice.share();
+        auto spread = 5.f + 3.f * dice.share();
         auto to = from - sweep;
-        auto lowest = (to > -62.f ? 0.0850f : 0.0740f) + 0.007f * dice.share();
-        auto end = std::max(straightEnds(to) - 0.004f + lockEnd + 0.004f * dice.swing(), lowest);
-        auto layer = 0.7f * lockLayer + 0.3f * dice.share();
-        auto path = Vector<Vec3> {};
-        auto outs = Vector<Vec3> {};
+        auto lowest = std::abs(to) < 46.f ? 0.0845f : 0.0660f;
 
-        for (int k = 0; k <= steps; ++k)
+        for (int k = 0; k < inLock; ++k)
         {
-            auto t = static_cast<float>(k) / steps;
-            auto across = from - sweep * std::sin(0.5f * pi * t);
-            auto spot = SkinSpot {across, start + (end - start) * std::pow(t, 0.9f)};
-            auto out = surface.normal(spot);
+            auto beside = dice.swing();
+            auto start = surface.domeHeight(46.f + 18.f * dice.share());
+            auto end = std::max(straightEnds(to) + drop + 0.005f * dice.swing(), lowest)
+                       + 0.003f * dice.share();
+            auto inside = 0.75f * layer + 0.25f * dice.share();
+            auto path = Vector<Vec3> {};
+            auto outs = Vector<Vec3> {};
 
-            // It stands off the skin, and its ends come back to it.
-            auto lift = (0.0085f + 0.0055f * layer) * (1.f - 0.65f * smoothStep(0.45f, 1.f, t));
-            path.add(surface.point(spot) + out * lift);
-            outs.add(out);
+            for (int j = 0; j <= steps; ++j)
+            {
+                auto t = static_cast<float>(j) / steps;
+
+                // Side by side at the root, together at the tip: first across, then
+                // down.
+                auto across = from + spread * beside * (1.f - 0.65f * t)
+                              - sweep * std::sin(0.42f * pi * t) / std::sin(0.42f * pi)
+                              + wave * t * std::sin(2.f * pi * t + phase);
+                auto spot = SkinSpot {across, start + (end - start) * std::pow(t, 1.25f)};
+                auto out = surface.normal(spot);
+
+                // It rises from the parting, and its ends come back to the skin.
+                auto lift = (0.0115f + 0.0075f * inside
+                             + 0.0060f * std::sin(pi * std::min(1.f, 1.3f * t)))
+                                * (1.f - 0.6f * smoothStep(0.5f, 1.f, t))
+                            + flick * t * t * t;
+                path.add(surface.point(spot) + out * lift);
+                auto side = Vec3 {out.z, 0.f, -out.x};
+                outs.add(normalize(out + side * (0.5f * beside)));
+            }
+
+            auto middle = outs[steps / 2];
+            auto width = 0.0030f + 0.0022f * dice.share();
+            auto shade = lockShade * (0.85f + 0.3f * dice.share());
+            append(result,
+                   makeRibbon(path,
+                              width,
+                              middle,
+                              0.f,
+                              shade,
+                              dice.share(),
+                              {.spread = 0.18f,
+                               .rootTone = 0.7f,
+                               .isPointed = true,
+                               .outs = std::move(outs)}));
         }
-
-        auto middle = outs[steps / 2];
-        append(result,
-               makeRibbon(path,
-                          0.0032f + 0.0020f * dice.share(),
-                          middle,
-                          0.f,
-                          0.75f + 0.45f * dice.share(),
-                          dice.share(),
-                          {.spread = 0.18f,
-                           .rootTone = 0.8f,
-                           .isPointed = true,
-                           .outs = std::move(outs)}));
     }
 
     return result;
 }
 
-// Straight hair of medium length: many fine strands from a parting, as one sheet.
-Primitive makeStraightSheet(const HeadSurface& surface, HairStyle style, bool isPressed)
+// Longish, wavy hair from a parting, in locks of ribbons that end unevenly.
+Primitive makeSweptLocks(const HeadSurface& surface, HairStyle style, bool isPressed)
 {
+    constexpr auto radius = 0.0125f;
     auto dice = Dice {15};
     auto result = Primitive {};
 
-    for (const auto& root: scalpRoots(surface, style, 0.0076f, 0.001f, 11))
+    for (const auto& root: scalpRoots(surface, style, 0.0185f, 0.001f, 11))
     {
-        auto hair = StraightHair {};
-        hair.layer = 0.68f + 0.45f * dice.share();
-        hair.reach = 0.060f + 0.050f * dice.share();
-        hair.sway = 0.11f * dice.swing();
-        hair.past = 0.010f * dice.swing();
-        hair.width = 0.0035f + 0.0020f * dice.share();
-        hair.shade = 0.75f + 0.45f * dice.share();
-        hair.seed = dice.share();
-        append(result, makeStraightHair(surface, root, hair, isPressed));
+        auto lock = Lock {};
+        lock.layer = 0.70f + 0.50f * dice.share();
+        lock.reach = 0.065f + 0.060f * dice.share();
+        lock.sway = 0.24f * dice.swing();
+        lock.past = 0.016f * dice.swing();
+        lock.wave = 0.35f + 0.50f * dice.share();
+        lock.phase = 2.f * pi * dice.share();
+        lock.shade = 0.80f + 0.40f * dice.share();
+        auto turnsOut = dice.share();
+        lock.flick = 0.010f * turnsOut * turnsOut;
+        auto path = followLock(surface, root.place, lock, isPressed);
+        auto across = normalize(cross(root.out, Vec3 {0.3f, 0.2f, 0.9f}));
+        auto up = cross(across, root.out);
+
+        for (int i = 0; i < 6; ++i)
+        {
+            auto angle = 2.f * pi * dice.share();
+            auto far = radius * std::sqrt(dice.share());
+            auto aside = across * (far * std::cos(angle)) + up * (far * std::sin(angle));
+            auto reach = 0.72f + 0.28f * dice.share();
+            auto layer = 0.82f + 0.30f * dice.share();
+            auto width = 0.0040f + 0.0024f * dice.share();
+            auto shade = lock.shade * (0.85f + 0.3f * dice.share());
+            append(result,
+                   makeStrand(surface, path, aside, radius, reach, layer, width, shade, dice.share()));
+        }
     }
 
     append(result, makeFringe(surface));
@@ -1016,46 +1100,66 @@ Primitive makeStrays(const HeadSurface& surface, HairStyle style, bool isPressed
     auto dice = Dice {16};
     auto result = Primitive {};
 
-    for (const auto& root: scalpRoots(surface, style, 0.0170f, 0.004f, 17))
+    for (const auto& root: scalpRoots(surface, style, 0.0210f, 0.004f, 17))
     {
-        auto hair = StraightHair {};
-        hair.extra = 0.0010f + 0.0030f * dice.share();
+        auto hair = Lock {};
+        hair.extra = 0.0015f + 0.0050f * dice.share();
         hair.reach = 0.060f + 0.060f * dice.share();
         hair.sway = 0.40f * dice.swing();
-        hair.past = 0.014f * dice.share();
-        hair.width = 0.0007f + 0.0005f * dice.share();
-        hair.seed = dice.share();
-        append(result, makeStraightHair(surface, root, hair, isPressed));
+        hair.past = 0.018f * dice.share();
+        hair.wave = 0.5f * dice.share();
+        hair.phase = 2.f * pi * dice.share();
+        auto width = 0.0007f + 0.0005f * dice.share();
+        auto path = followLock(surface, root.place, hair, isPressed);
+        append(result,
+               makeStrand(surface, path, {}, 1.f, 1.f, 1.f, width, 1.f, dice.share()));
     }
 
-    // Over the forehead: from the front of the hair down to the brows, clear of
-    // the skin.
-    for (auto from: {-0.030f, -0.021f, -0.016f, -0.006f})
+    // Thin locks over the forehead, down over the brows and the glasses' rims,
+    // clear of both.
+    struct Loose
     {
-        auto drop = 0.036f + 0.016f * dice.share();
-        auto drift = -0.010f - 0.008f * dice.share();
-        auto width = 0.0008f + 0.0004f * dice.share();
-        auto seed = dice.share();
-        auto path = Vector<Vec3> {};
-        constexpr auto steps = 8;
+        float from, to, end;
+        int hairs;
+    };
 
-        for (int i = 0; i <= steps; ++i)
+    for (const auto& loose: {Loose {-0.012f, -0.052f, 0.070f, 7},
+                             Loose {-0.002f, -0.043f, 0.074f, 6},
+                             Loose {0.010f, -0.031f, 0.080f, 6},
+                             Loose {0.018f, -0.016f, 0.078f, 3},
+                             Loose {0.034f, 0.052f, 0.082f, 4}})
+    {
+        auto phase = 2.f * pi * dice.share();
+
+        for (int hair = 0; hair < loose.hairs; ++hair)
         {
-            auto t = static_cast<float>(i) / steps;
-            auto x = from + drift * std::sin(1.4f * t);
-            auto y = 0.140f - drop * t;
-            auto skin = surface.point({std::atan2(x, 0.085f) / radians, y});
-            path.add({x, y, skin.z + 0.004f + 0.012f * std::sin(pi * (0.15f + 0.7f * t))});
-        }
+            constexpr auto steps = 8;
+            auto beside = dice.swing();
+            auto end = loose.end + 0.007f * dice.swing();
+            auto width = 0.0009f + 0.0009f * dice.share();
+            auto seed = dice.share();
+            auto path = Vector<Vec3> {};
 
-        append(result,
-               makeRibbon(path,
-                          width,
-                          {0.f, 0.f, 1.f},
-                          0.f,
-                          0.8f,
-                          seed,
-                          {.spread = 0.18f, .rootTone = 0.8f, .isPointed = true}));
+            for (int i = 0; i <= steps; ++i)
+            {
+                auto t = static_cast<float>(i) / steps;
+                auto x = loose.from + (loose.to - loose.from) * std::sin(1.5f * t)
+                         + 0.0050f * beside * (1.f - 0.6f * t)
+                         + 0.0060f * t * std::sin(6.f * t + phase + 0.5f * beside);
+                auto y = 0.152f + (end - 0.152f) * t;
+                auto skin = surface.point({std::atan2(x, 0.085f) / radians, y});
+                path.add({x, y, skin.z + 0.0105f + 0.0090f * std::sin(pi * t)});
+            }
+
+            append(result,
+                   makeRibbon(path,
+                              width,
+                              {0.f, 0.f, 1.f},
+                              0.f,
+                              0.9f,
+                              seed,
+                              {.spread = 0.18f, .rootTone = 0.8f, .isPointed = true}));
+        }
     }
 
     return result;
@@ -1415,8 +1519,8 @@ void addHair(StageBuilder& builder,
         // Fine, dry strands: a broad, weak sheen and no glints.
         look.metallicRoughnessTexture = {};
         look.metallicFactor = 0.f;
-        look.roughnessFactor = 0.72f;
-        look.specular = EACPModels::SpecularLayer {.factor = 0.28f};
+        look.roughnessFactor = 0.58f;
+        look.specular = EACPModels::SpecularLayer {.factor = 0.5f};
         look.normalScale = 0.5f;
     }
 
@@ -1528,7 +1632,7 @@ void addHair(StageBuilder& builder,
         auto isPressed = options.headphones != HeadphoneStyle::None
                          && options.headphoneWear != HeadphoneWear::RoundNeck;
         cap(0.0040f, 0.0008f, 0.55f, 1.f, 0.0035f);
-        builder.add("HairLocks", makeStraightSheet(surface, style, isPressed), material, {}, root);
+        builder.add("HairLocks", makeSweptLocks(surface, style, isPressed), material, {}, root);
         builder.add("HairStrays", makeStrays(surface, style, isPressed), material, {}, root);
         return;
     }
@@ -1622,6 +1726,155 @@ void addFacialHair(StageBuilder& builder,
                                   parts.root));
 }
 
+namespace
+{
+// Single hairs on the edge of a lid, in loose tufts: the upper ones hang a
+// little and curl up, the lower ones are few, short and point down.
+void addLashes(Vector<Rooted>& pieces,
+               const HeadSurface& surface,
+               const HeadOptions& options,
+               int side,
+               bool isUpper)
+{
+    auto sign = side == 0 ? 1.f : -1.f;
+    auto dice = Dice {isUpper ? 33 : 34};
+    auto count = isUpper ? 38 : 15;
+    auto eye = surface.eyeCentre(side);
+    auto lean = 0.f;
+
+    for (int i = 0; i < count; ++i)
+    {
+        // Two or three neighbours lean together, away from the next few.
+        if (i % 3 == 0)
+            lean = dice.swing();
+
+        auto aside = dice.swing();
+        auto length = dice.share();
+        auto curl = dice.share();
+        auto t = (static_cast<float>(i) + 0.5f + 0.45f * aside) / static_cast<float>(count);
+        auto outwards = 0.0126f * (isUpper ? 2.f * t - 1.f : 1.75f * t - 0.78f) * options.shape.eyes;
+        auto spot = surface.spotAt(sign * (std::abs(eye.x) + outwards), HeadSurface::eyeLine);
+        spot.isUpper = isUpper;
+
+        auto place = surface.point(spot);
+        auto out = normalize(place - eye);
+        auto reach = options.lashes * (0.55f + 0.45f * length)
+                     * (isUpper ? 0.0040f + 0.0022f * t : 0.0021f + 0.0007f * t);
+        auto fan = Vec3 {sign * (outwards * 38.f) + 0.16f * lean, 0.f, 0.f};
+        auto first = Vec3 {0.f, isUpper ? -0.12f : -0.35f, 0.f};
+        auto last = Vec3 {0.f, isUpper ? 0.10f + 0.30f * curl : -0.75f, 0.f};
+        auto path = Vector<Vec3> {};
+        path.add(place - out * 0.0003f);
+        path.add(place + (out * 0.8f + fan * 0.6f + first) * (0.5f * reach));
+        path.add(place + (out * 0.75f + fan + last) * reach);
+
+        auto width = isUpper ? 0.00034f : 0.00020f;
+        auto facing = Vec3 {0.f, isUpper ? 1.f : -0.4f, 0.55f};
+        pieces.add({makeRibbon(path, width, facing, 0.f, 0.5f, t, {.rootTone = 0.8f}), spot});
+    }
+}
+
+// Hair this fine is never quite black: light comes through it.
+Vec3 softenedBrow(const Vec3& colour)
+{
+    return {std::max(colour.x, 0.030f), std::max(colour.y, 0.019f), std::max(colour.z, 0.012f)};
+}
+
+// A single hair of two triangles, pointed at both ends and widest at its middle.
+Primitive makeBrowHair(const Vec3 (&path)[3], float width, const Vec3& out, float shade, float seed)
+{
+    auto heading = normalize((path[2] - path[0]) * 1000.f);
+    auto side = normalize(cross(heading, out));
+    auto reach = length(path[2] - path[0]);
+    auto mesh = Primitive {};
+
+    auto add = [&](const Vec3& place, float edge, float along)
+    {
+        auto vertex = Vertex {};
+        auto tone = shade * (0.8f + 0.3f * along);
+        vertex.position = place + side * (0.5f * width * edge);
+        vertex.normal = normalize(out + side * (0.3f * edge));
+        vertex.uv0 = {seed + 0.5f * width * edge, seed * 3.f + reach * along};
+        vertex.colour = {tone, tone, tone, 1.f};
+        mesh.vertices.add(vertex);
+    };
+
+    add(path[0], 0.f, 0.f);
+    add(path[1], -1.f, 0.45f);
+    add(path[1], 1.f, 0.45f);
+    add(path[2], 0.f, 1.f);
+
+    for (auto index: {0, 2, 1, 1, 2, 3})
+        mesh.indices.add(static_cast<Index>(index));
+
+    mesh = withTangents(leanedOut(std::move(mesh)));
+    mesh.bounds = boundsOf(mesh);
+    return mesh;
+}
+
+// Fine hairs lying on the skin: upright by the nose, then along the brow, those
+// of its upper and lower edge leaning towards its middle. They are fewer and
+// thinner towards the edges, so it has no outline.
+Vector<Rooted> makeBrow(const HeadSurface& surface, const HeadOptions& options, float sign)
+{
+    auto pieces = Vector<Rooted> {};
+
+    if (options.browWeight <= 0.f)
+        return pieces;
+
+    auto dice = Dice {21};
+    auto low = options.shape.lowBrows;
+    auto thickness = std::sqrt(options.browWeight);
+    auto count = static_cast<int>((std::min(630.f, 540.f * thickness) + 300.f * low)
+                                  * (1.f - 0.4f * options.sparseBrows));
+
+    while (pieces.size() < count)
+    {
+        auto t = dice.share();
+        auto narrowing = 1.f - 0.62f * smoothStep(0.45f, 1.f, t);
+        auto growth = narrowing * smoothStep(-0.05f, 0.18f, t) * smoothStep(1.06f, 0.72f, t);
+
+        if (dice.share() > growth)
+            continue;
+
+        auto isStray = dice.share() < 0.04f;
+        auto aside = 0.5f * (dice.swing() + dice.swing()) * (isStray ? 1.35f : 1.f);
+        auto edge = std::min(1.f, std::abs(aside));
+        auto ax = 0.0105f + 0.0400f * t;
+        auto band = 0.0046f * thickness * narrowing * (0.65f + 0.35f * smoothStep(0.f, 0.4f, t));
+        auto height = browHeight(ax, low) + band * aside;
+
+        auto slope = (browHeight(ax + 0.002f, low) - browHeight(ax - 0.002f, low)) / 0.004f;
+        auto upright = smoothStep(0.42f, 0.f, t) * (1.f - 0.25f * low);
+        auto angle = std::atan(slope) + (1.05f - 0.25f * aside) * upright
+                     + (0.10f - 0.38f * aside) * (1.f - upright) + 0.17f * dice.swing();
+
+        auto reach = (0.0072f - 0.0026f * upright - 0.0022f * smoothStep(0.6f, 1.f, t))
+                     * (0.65f + 0.6f * dice.share()) * (1.f - 0.25f * edge);
+        auto layer = 0.0001f + 0.0003f * dice.share();
+        auto pointAt = [&](float along, float lift)
+        {
+            auto spot = surface.spotAt(sign * (ax + std::cos(angle) * reach * along),
+                                       height + std::sin(angle) * reach * along);
+            return surface.point(spot) + surface.normal(spot) * lift;
+        };
+
+        // Upright hairs have their roots on the brow's lower edge, not below it.
+        auto start = -0.45f + 0.25f * upright;
+        const Vec3 path[] = {pointAt(start, -0.0001f),
+                             pointAt(start + 0.45f, layer + 0.0002f),
+                             pointAt(start + 1.f, layer)};
+        auto spot = surface.spotAt(sign * ax, height);
+        auto width = 0.00027f * (0.75f + 0.5f * dice.share()) * (1.f - 0.5f * edge);
+        auto shade = 0.65f + 0.7f * dice.share() + 0.6f * edge * edge;
+        pieces.add(
+            {makeBrowHair(path, width, surface.normal(spot), shade, 0.1f * dice.share()), spot});
+    }
+
+    return pieces;
+}
+} // namespace
+
 void addBrowsAndLashes(StageBuilder& builder,
                        const HeadSurface& surface,
                        const HeadOptions& options,
@@ -1631,52 +1884,29 @@ void addBrowsAndLashes(StageBuilder& builder,
     look.doubleSided = true;
     auto material = builder.material(std::move(look));
 
+    auto fine = Materials::hair(builder, {.colour = softenedBrow(options.browColour)});
+    fine.doubleSided = true;
+    fine.specular = EACPModels::SpecularLayer {.factor = 0.4f};
+    auto browMaterial = builder.material(std::move(fine));
+
     for (auto side: {0, 1})
     {
-        auto sign = side == 0 ? 1.f : -1.f;
-        auto dice = Dice {21};
-        auto pieces = Vector<Rooted> {};
-        auto low = options.shape.lowBrows;
-        auto count = options.browWeight > 0.f ? 130 + static_cast<int>(60.f * low) : 0;
-
-        for (int i = 0; i < count; ++i)
-        {
-            auto t = (static_cast<float>(i) + dice.share()) / static_cast<float>(count);
-            auto ax = 0.0105f + 0.0400f * t;
-            auto band = 0.0033f * std::sqrt(options.browWeight)
-                        * (1.f - 0.62f * smoothStep(0.45f, 1.f, t)) * smoothStep(-0.18f, 0.10f, t);
-            auto spot = surface.spotAt(sign * ax, browHeight(ax, low) + band * dice.swing());
-            auto rise = (0.60f - 1.0f * smoothStep(0.f, 0.75f, t)) * (1.f - 0.4f * low);
-            auto along = Vec3 {sign, rise + 0.16f * dice.swing(), 0.f};
-            auto reach = (0.0085f + 0.003f * dice.share()) * (1.f - 0.1f * low);
-            auto width = 0.0013f * (0.7f + 0.3f * options.browWeight) * (1.f - 0.3f * low);
-            auto shade = 0.8f + 0.5f * dice.share();
-            pieces.add(faceHair(surface, spot, along, reach, width, 0.12f, shade));
-        }
-
-        // Lashes stand on the lid's edge and curl up.
-        for (int i = 0; i < 22; ++i)
-        {
-            auto t = (static_cast<float>(i) + 0.5f) / 22.f;
-            auto outwards = 0.0128f * (2.f * t - 1.f) * options.shape.eyes;
-            auto centre = surface.eyeCentre(0).x;
-            auto spot = surface.spotAt(sign * (centre + outwards), HeadSurface::eyeLine);
-            spot.isUpper = true;
-            auto place = surface.point(spot);
-            auto out = normalize(place - surface.eyeCentre(side));
-            auto reach = options.lashes * (0.0034f + 0.0016f * t);
-            auto fan = Vec3 {sign * (outwards * 40.f), 0.f, 0.f};
-            auto path = Vector<Vec3> {};
-            path.add(place - out * 0.0004f);
-            path.add(place + (out * 0.8f + fan * 0.6f + Vec3 {0.f, -0.1f, 0.f}) * (0.5f * reach));
-            path.add(place + (out * 0.8f + fan + Vec3 {0.f, 0.35f, 0.f}) * reach);
-            pieces.add({makeLock(path, 0.0007f, 0.0005f, {0.f, 1.f, 0.f}, 0.5f, t), spot});
-        }
-
+        auto pieces = makeBrow(surface, options, side == 0 ? 1.f : -1.f);
+        auto lashes = Vector<Rooted> {};
+        addLashes(lashes, surface, options, side, true);
+        addLashes(lashes, surface, options, side, false);
         parts.upperFace[side].add(addOnFace(builder,
-                                            side == 0 ? "BrowLeft" : "BrowRight",
-                                            joinedOnFace(surface, pieces, FaceRegion::Upper),
+                                            side == 0 ? "LashesLeft" : "LashesRight",
+                                            joinedOnFace(surface, lashes, FaceRegion::Upper),
                                             material,
+                                            parts.root));
+
+        // addHead leaves meshes called "Eye..." as they are: simplified, hairs
+        // of two triangles would fall apart.
+        parts.upperFace[side].add(addOnFace(builder,
+                                            side == 0 ? "EyebrowLeft" : "EyebrowRight",
+                                            joinedOnFace(surface, pieces, FaceRegion::Upper),
+                                            browMaterial,
                                             parts.root));
     }
 }
@@ -1776,14 +2006,304 @@ void addWraparound(StageBuilder& builder, NodeHandle root)
                     root);
     }
 }
+
+// One lens of the singer's glasses, on the head's left; the right one mirrors
+// it. Bowed edges, the outer end higher than the inner one, and the whole of it
+// curved round the face.
+class FineLens
+{
+public:
+    FineLens(const HeadSurface& surface, float signToUse)
+        : sign(signToUse)
+        , outline(makeOutline())
+    {
+        // As near as the brow and the cheek allow, both of which move. A spot's
+        // place on a sculpted face is not the one it is named after, so this
+        // looks through points all over that part of it.
+        auto skin = Vector<Vec3> {};
+
+        for (int row = 0; row <= 44; ++row)
+            for (int column = 0; column <= 60; ++column)
+                skin.add(surface.point(
+                    surface.spotAt(sign * (0.004f + 0.001f * static_cast<float>(column)),
+                                   0.044f + 0.001f * static_cast<float>(row))));
+
+        auto needed = 0.f;
+
+        for (const auto& p: outline)
+        {
+            auto place = at(p);
+
+            for (const auto& near: skin)
+                if (std::hypot(near.x - place.x, near.y - place.y) < 0.0014f)
+                    needed = std::max(needed, near.z + 0.0016f - place.z);
+        }
+
+        forward = needed;
+    }
+
+    // `p` as seen from the front, from the lens's middle, outwards being +X.
+    Vec3 at(const Vec2& p) const
+    {
+        auto sag = -(p.x * p.x + p.y * p.y) / (2.f * 0.115f);
+        auto place = turnY(5.f) * (turnX(7.f) * Vec3 {p.x, p.y, sag});
+        place += Vec3 {0.0342f, 0.0638f, forward};
+        return {sign * place.x, place.y, place.z};
+    }
+
+    Primitive wire() const
+    {
+        auto path = Vector<Vec3> {};
+
+        for (const auto& p: outline)
+            path.add(at(p));
+
+        return sweepSection(path,
+                            rectangleOutline({0.0008f, 0.0011f}, 0.0002f, 1),
+                            {.smooth = false, .closed = true, .up = {0.f, 0.f, 1.f}});
+    }
+
+    // What shows is mostly the hollow side's reflection, and its normals lean much
+    // further than the glass does. So a camera below him sees the lamps as a
+    // streak along the upper edge, and one in front of him sees his eyes.
+    Primitive glass() const
+    {
+        auto mesh = Primitive {};
+        auto count = static_cast<Index>(outline.size());
+
+        auto add = [&](const Vec2& p)
+        {
+            auto vertex = Vertex {};
+            auto across = p.x / 0.0255f;
+            auto up = p.y / 0.0135f;
+
+            // Quick to turn from the top down and slow towards the temple, which
+            // draws a lamp out into a streak.
+            auto down = 9.f + 14.f * up + (up > 0.f ? 26.f * up * up : 0.f);
+            auto aside = across > 0.f ? 32.f * across * (2.f - across) : 32.f * across;
+            auto normal = turnX(down) * (turnY(3.f + aside) * Vec3 {0.f, 0.f, 1.f});
+            vertex.position = at(p);
+            vertex.normal = {sign * normal.x, normal.y, normal.z};
+            vertex.uv0 = p;
+            mesh.vertices.add(vertex);
+        };
+
+        add({});
+
+        for (auto share: {0.5f, 0.82f, 1.f})
+            for (const auto& p: outline)
+                add(p * share);
+
+        auto face = [&](Index a, Index b, Index c)
+        {
+            mesh.indices.add(a);
+            mesh.indices.add(sign > 0.f ? b : c);
+            mesh.indices.add(sign > 0.f ? c : b);
+        };
+
+        for (Index i = 0; i < count; ++i)
+        {
+            auto next = (i + 1) % count;
+            face(0, 1 + i, 1 + next);
+
+            for (Index ring = 0; ring < 2; ++ring)
+            {
+                auto inner = 1 + ring * count;
+                auto outer = inner + count;
+                face(inner + i, outer + i, outer + next);
+                face(inner + i, outer + next, inner + next);
+            }
+        }
+
+        mesh = withTangents(std::move(mesh));
+        mesh.bounds = boundsOf(mesh);
+        return mesh;
+    }
+
+private:
+    // Anticlockwise: corners rounded off by `reach`, edges bowed out by `bow`.
+    static Vector<Vec2> makeOutline()
+    {
+        struct Bend
+        {
+            Vec2 place;
+            float reach, bow;
+        };
+
+        static const Bend corners[] = {{{0.0252f, -0.0108f}, 0.0060f, 0.0006f},
+                                             {{0.0258f, 0.0112f}, 0.0042f, 0.0020f},
+                                             {{-0.0246f, 0.0106f}, 0.0060f, 0.0005f},
+                                             {{-0.0212f, -0.0118f}, 0.0072f, 0.0018f}};
+        auto result = Vector<Vec2> {};
+
+        // On the edge that starts at `corner`, `t` of the way along it.
+        auto onEdge = [&](int corner, float t)
+        {
+            const auto& from = corners[corner % 4];
+            const auto& to = corners[(corner + 1) % 4];
+            auto way = to.place - from.place;
+            auto size = std::hypot(way.x, way.y);
+            auto out = Vec2 {way.y / size, -way.x / size};
+            return from.place + way * t + out * (from.bow * 4.f * t * (1.f - t));
+        };
+        auto shareOf = [&](int corner, float reach)
+        {
+            auto way = corners[(corner + 1) % 4].place - corners[corner % 4].place;
+            return reach / std::hypot(way.x, way.y);
+        };
+
+        for (int i = 0; i < 4; ++i)
+        {
+            const auto& corner = corners[i];
+            auto before = onEdge(i + 3, 1.f - shareOf(i + 3, corner.reach));
+            auto start = shareOf(i, corner.reach);
+            auto end = 1.f - shareOf(i, corners[(i + 1) % 4].reach);
+            auto after = onEdge(i, start);
+
+            for (auto t: {0.f, 0.17f, 0.34f, 0.5f, 0.66f, 0.83f})
+                result.add(before * ((1.f - t) * (1.f - t)) + corner.place * (2.f * t * (1.f - t))
+                           + after * (t * t));
+
+            auto isLong = i % 2 == 1;
+            auto steps = isLong ? 7 : 3;
+
+            for (int step = 0; step < steps; ++step)
+                result.add(
+                    onEdge(i, start + (end - start) * static_cast<float>(step) / static_cast<float>(steps)));
+        }
+
+        return result;
+    }
+
+    float sign = 1.f;
+    float forward = 0.f;
+    Vector<Vec2> outline;
+};
+
+void addFineMetal(StageBuilder& builder, const HeadSurface& surface, NodeHandle root)
+{
+    // Its shadow would be thinner than the space between the nine samples of a
+    // shadow map, and fall on the cheek as three lines. What counts as see-through
+    // casts none, and metal looks the same either way.
+    auto metal = EACPModels::Material {};
+    metal.name = "FineMetal";
+    metal.baseColourFactor = {0.050f, 0.050f, 0.058f, 1.f};
+    metal.metallicFactor = 1.f;
+    metal.roughnessFactor = 0.32f;
+    metal.transmission = EACPModels::TransmissionLayer {.factor = 0.5f};
+    auto wire = builder.material(std::move(metal));
+    auto black = builder.material(Materials::glossyPlastic(builder, {0.010f, 0.010f, 0.011f}));
+
+    // Blending fades the highlights along with the rest, which leaves nothing of
+    // the 4% that glass reflects. A mirror this thin reflects as much as a coated
+    // lens, bluish, and takes a little light from the eye.
+    auto coated = EACPModels::Material {};
+    coated.name = "CoatedLens";
+    coated.baseColourFactor = {0.55f, 0.66f, 1.f, 0.18f};
+    coated.metallicFactor = 1.f;
+    coated.roughnessFactor = 0.15f;
+    coated.alphaMode = EACPModels::AlphaMode::Blend;
+    coated.doubleSided = true;
+    auto glass = builder.material(std::move(coated));
+
+    auto silicone = dielectric("NosePadsClear", {0.24f, 0.21f, 0.18f}, 0.2f);
+    silicone.baseColourFactor.w = 0.3f;
+    silicone.alphaMode = EACPModels::AlphaMode::Blend;
+    auto pads = builder.material(std::move(silicone));
+
+    for (auto side: {-1.f, 1.f})
+    {
+        auto lens = FineLens {surface, side};
+
+        // "Eye...": addHead simplifies other meshes by more than this wire is thick.
+        builder.add("EyewearRim", lens.wire(), wire, {}, root);
+        builder.add("EyewearLens", lens.glass(), glass, {}, root);
+
+        // A metal hinge, then a black temple back over the ear and down behind it.
+        auto hinge = lens.at({0.0262f, 0.0058f});
+        auto bend = hinge + Vec3 {side * 0.0068f, 0.0006f, -0.0050f};
+        builder.add("Hinge",
+                    strap({hinge, hinge + Vec3 {side * 0.0042f, 0.0004f, -0.0010f}, bend},
+                          0.0026f,
+                          0.0012f,
+                          {.samplesPerSpan = 3, .capSegments = 1, .up = {0.f, 0.f, 1.f}}),
+                    wire,
+                    {},
+                    root);
+        auto path = Vector<Vec3> {bend + Vec3 {side * -0.0004f, 0.f, 0.0010f},
+                                  bend + Vec3 {side * 0.0022f, 0.0004f, -0.0100f},
+                                  {side * 0.0795f, 0.0730f, 0.0300f},
+                                  {side * 0.0820f, 0.0745f, -0.0060f},
+                                  {side * 0.0812f, 0.0600f, -0.0270f},
+                                  {side * 0.0785f, 0.0400f, -0.0330f}};
+        builder.add("Temple",
+                    strap(path,
+                          0.0042f,
+                          0.0018f,
+                          {.samplesPerSpan = 4, .capSegments = 2, .up = {side, 0.f, 0.f}}),
+                    black,
+                    {},
+                    root);
+
+        // Small clear pads, flat against the sides of the nose.
+        auto spot = surface.spotAt(side * 0.0098f, 0.0560f);
+        auto out = surface.normal(spot);
+        auto pad = surface.point(spot) + out * 0.0008f;
+        auto inner = lens.at({-0.0236f, 0.0015f});
+        builder.add("PadArm",
+                    sweep({inner, lerp(inner, pad, 0.5f) + Vec3 {0.f, 0.0010f, -0.0015f}, pad},
+                          0.0004f,
+                          {.samplesPerSpan = 3, .around = 5}),
+                    wire,
+                    {},
+                    root);
+        builder.add("NosePad",
+                    blob({0.0016f, 0.0074f, 0.0042f}, {.detail = 4}),
+                    pads,
+                    Avenger::at(pad, turnY(std::atan2(-out.z, out.x) / radians)),
+                    root);
+    }
+
+    auto left = FineLens {surface, 1.f}.at({-0.0243f, 0.0048f});
+    auto mirrored = [](const Vec3& p) { return Vec3 {-p.x, p.y, p.z}; };
+    auto arch = Vec3 {0.45f * left.x, left.y + 0.0016f, left.z + 0.0012f};
+
+    // Over the nose, not through it.
+    for (int row = 0; row <= 12; ++row)
+        for (int column = 0; column <= 8; ++column)
+        {
+            auto skin = surface.point(
+                surface.spotAt(0.001f * static_cast<float>(column), 0.062f + 0.001f * static_cast<float>(row)));
+
+            if (std::abs(skin.y - arch.y) < 0.0016f)
+                arch.z = std::max(arch.z, skin.z + 0.0012f);
+        }
+
+    builder.add("EyewearBridge",
+                sweep({mirrored(left), mirrored(arch), arch, left},
+                      0.0007f,
+                      {.samplesPerSpan = 4, .capSegments = 1, .around = 6}),
+                wire,
+                {},
+                root);
+}
 } // namespace
 
-NodeHandle addGlasses(StageBuilder& builder, GlassesStyle style, NodeHandle root)
+NodeHandle addGlasses(StageBuilder& builder,
+                      const HeadSurface& surface,
+                      GlassesStyle style,
+                      NodeHandle root)
 {
     if (style == GlassesStyle::None)
         return {};
 
     auto group = builder.group("Glasses", {}, root);
+
+    if (style == GlassesStyle::FineMetal)
+    {
+        addFineMetal(builder, surface, group);
+        return group;
+    }
 
     if (style == GlassesStyle::Wraparound)
     {

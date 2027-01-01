@@ -71,10 +71,15 @@ void blocking(double filmTime, StagePose& pose)
 
     auto how = Performance::Singing {.mouth = singer.mouth, .mouthFreedom = 0.006f};
     how.movement = 0.5f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Twice through his teeth.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.open = 1.2f, .lids = 0.1f},
+                  {{.from = 41.4, .to = 41.65, .mouth = MouthFit::bared(0.7f)},
+                   {.from = 49.3, .to = 49.6, .mouth = MouthFit::bared(0.8f)}});
+    showSinger(pose, room, sung);
 }
 
 Look look()

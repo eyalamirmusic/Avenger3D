@@ -18,11 +18,22 @@ struct SkinSettings
 
     // 0 is powdered, 1 shiny, as a bald head under a lamp.
     float shine = 0.4f;
+
+    // How much is left of the reflection where one looks along the skin. All of
+    // it draws white streaks into the hollows of a hand in a bright room.
+    float grazing = 1.f;
 };
 
 // Pores over 0.12 m, patches and faint veins over 0.35 m. Redden cheeks, ears and knuckles with
 // the mesh's vertex colours, which multiply every material's.
 Material skin(StageBuilder& builder, const SkinSettings& settings = {});
+
+// Skin without any textures, for a head that paints all of its own.
+Material plainSkin(const Vec3& tone);
+
+// The same skin at a point, UVs in metres, for a picture that adds something of
+// its own to it: use it with a recipe that is tinted, in place of skin()'s.
+SurfaceTexel skinTexel(const Vec2& metres, float variation);
 
 Material lips(StageBuilder& builder, const Vec3& colour = {0.36f, 0.12f, 0.09f});
 

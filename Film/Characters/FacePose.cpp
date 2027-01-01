@@ -1,5 +1,7 @@
 #include "Film/Characters/FacePose.h"
 
+#include "Film/Characters/CageShapes.h"
+#include "Film/Characters/CageSurface.h"
 #include "Film/Kit/Materials/FloatImage.h"
 #include "Film/Kit/Shapes/MeshOps.h"
 
@@ -102,6 +104,9 @@ HeadSurface::HeadSurface(const HeadShape& shapeToUse, float ageToUse)
     : shape(shapeToUse)
     , age(ageToUse)
 {
+    // Until it is there, this is the head without one that it is measured by.
+    if (shape.sculpted)
+        cage = std::make_shared<const CageSurface>(*this);
 }
 
 HeadSurface::Section HeadSurface::sectionAt(float height) const
@@ -206,23 +211,30 @@ Vec3 HeadSurface::lofted(const SkinSpot& spot) const
 
 float HeadSurface::mouthHalfWidth() const
 {
-    return 0.0255f * shape.mouthWidth;
+    return cage ? cage->mouthHalfWidth() : 0.0255f * shape.mouthWidth;
 }
 
 float HeadSurface::lipHeight(float x, bool isUpper) const
 {
+    if (cage)
+        return cage->lipHeight(x, isUpper);
+
     auto u = x / mouthHalfWidth();
 
     if (std::abs(u) >= 1.f)
         return 0.f;
 
-    auto size = shape.lips;
-
     if (!isUpper)
-        return -0.0108f * size * std::pow(1.f - u * u, 0.62f);
+    {
+        // What makes it fuller is in the middle, not round the corners.
+        auto taper = 0.62f + 0.5f * (shape.lowerLip - 1.f);
+        return -0.0108f * shape.lips * shape.lowerLip * std::pow(1.f - u * u, taper);
+    }
 
-    auto bow = 1.f - 0.2f * bell(x, 0.0034f) + 0.06f * bell(std::abs(x) - 0.0062f, 0.004f);
-    return 0.0083f * size * std::pow(1.f - u * u, 0.8f) * bow;
+    auto bow = 1.f
+               + shape.lipBow
+                     * (0.06f * bell(std::abs(x) - 0.0062f, 0.004f) - 0.2f * bell(x, 0.0034f));
+    return 0.0083f * shape.lips * shape.upperLip * std::pow(1.f - u * u, 0.8f) * bow;
 }
 
 float HeadSurface::noseDepth(float x, float height) const
@@ -249,17 +261,6 @@ float HeadSurface::noseDepth(float x, float height) const
                                        0.0098f,
                                        0.0052f,
                                        0.0010f};
-    static constexpr float softDepths[] = {0.f,
-                                           0.0032f,
-                                           0.0092f,
-                                           0.0158f,
-                                           0.0205f,
-                                           0.0216f,
-                                           0.0188f,
-                                           0.0142f,
-                                           0.0092f,
-                                           0.0050f,
-                                           0.0010f};
     static constexpr float widths[] = {0.0060f,
                                        0.0070f,
                                        0.0088f,
@@ -275,36 +276,102 @@ float HeadSurface::noseDepth(float x, float height) const
     // A longer nose hangs lower at the tip but keeps its root.
     auto stretched = 0.086f - (0.086f - height) / (0.7f + 0.3f * shape.noseLength);
     auto wide = 0.5f + 0.5f * shape.noseWidth;
-    auto soft = shape.noseSoftness;
     auto depth = curveAt(heights, depths, stretched) * shape.noseLength;
-    depth += soft * (curveAt(heights, softDepths, stretched) * shape.noseLength - depth);
     depth += 0.0028f * shape.noseBump * bell(height - 0.053f, 0.0095f);
 
     auto width = curveAt(heights, widths, stretched) * wide;
     auto low = smoothStep(0.044f, 0.030f, stretched);
     auto u = std::abs(x) / width;
-    auto ridge = depth * (1.f - (0.13f + 0.04f * soft) * low)
-                 * std::exp(-(0.95f - 0.30f * soft) * std::pow(u, 2.1f));
+    auto ridge = depth * (1.f - 0.13f * low) * std::exp(-0.95f * std::pow(u, 2.1f));
     auto foot = 0.30f * depth * bell(x, 1.95f * width);
 
     // The tip is a ball of its own, and so is each wing.
-    auto tx = x / ((0.0105f + 0.0022f * soft) * wide);
-    auto ty = (stretched - 0.0278f - 0.0022f * soft) / (0.0088f + 0.0034f * soft);
-    auto tip = (0.0250f - 0.0020f * soft) * shape.noseLength
-               * std::exp(-std::pow(tx * tx + ty * ty, 1.25f - 0.23f * soft));
-    auto wx = (std::abs(x) - (0.0122f - 0.0022f * soft) * shape.noseWidth) / (0.0070f * wide);
-    auto wy = (stretched - 0.0232f) / (0.0076f + 0.0008f * soft);
-    auto wing = 0.0138f * std::exp(-std::pow(wx * wx + wy * wy, 1.45f - 0.15f * soft));
-    auto result = smoothMax(smoothMax(ridge, tip, 0.0030f + 0.0015f * soft),
-                            foot + wing,
-                            0.0040f + 0.0010f * soft)
-                  - 0.0017f - 0.0003f * soft;
+    auto tx = x / (0.0105f * wide);
+    auto ty = (stretched - 0.0278f) / 0.0088f;
+    auto tip =
+        0.0250f * shape.noseLength * std::exp(-std::pow(tx * tx + ty * ty, 1.25f));
+    auto wx = (std::abs(x) - 0.0122f * shape.noseWidth) / (0.0070f * wide);
+    auto wy = (stretched - 0.0232f) / 0.0076f;
+    auto wing = 0.0138f * std::exp(-std::pow(wx * wx + wy * wy, 1.45f));
+    auto result = smoothMax(smoothMax(ridge, tip, 0.0030f), foot + wing, 0.0040f) - 0.0017f;
     result = std::max(result, 0.f);
 
     auto nx = (std::abs(x) - 0.0070f * wide) / 0.0036f;
     auto ny = (stretched - 0.0188f) / 0.0022f;
     auto nostril = std::exp(-std::pow(nx * nx + ny * ny, 1.4f));
-    return result - (0.0075f - 0.0035f * soft) * nostril;
+    return result - 0.0075f * nostril;
+}
+
+// The nose of noseSoftness, which also moves the skin along the face: up into
+// the nostrils and out over the crease of the wings.
+Vec3 HeadSurface::broadNose(float x, float height) const
+{
+    static constexpr float heights[] = {0.0130f,
+                                        0.0160f,
+                                        0.0200f,
+                                        0.0240f,
+                                        0.0290f,
+                                        0.0350f,
+                                        0.0430f,
+                                        0.0520f,
+                                        0.0630f,
+                                        0.0730f,
+                                        0.0860f};
+    static constexpr float depths[] = {0.f,
+                                       0.0025f,
+                                       0.0090f,
+                                       0.0160f,
+                                       0.0188f,
+                                       0.0194f,
+                                       0.0176f,
+                                       0.0144f,
+                                       0.0092f,
+                                       0.0050f,
+                                       0.0010f};
+    static constexpr float widths[] = {0.0060f,
+                                       0.0058f,
+                                       0.0062f,
+                                       0.0100f,
+                                       0.0146f,
+                                       0.0146f,
+                                       0.0126f,
+                                       0.0108f,
+                                       0.0092f,
+                                       0.0088f,
+                                       0.0120f};
+
+    auto stretched = 0.086f - (0.086f - height) / (0.7f + 0.3f * shape.noseLength);
+    auto wide = 0.5f + 0.5f * shape.noseWidth;
+    auto side = sideOf(x);
+    auto ax = std::abs(x);
+
+    auto depth = curveAt(heights, depths, stretched) * shape.noseLength;
+    depth += 0.0028f * shape.noseBump * bell(height - 0.053f, 0.0095f);
+    auto width = curveAt(heights, widths, stretched) * wide;
+    auto ridge = depth * std::exp(-0.8f * std::pow(ax / width, 2.1f));
+    auto foot = 0.30f * depth * bell(x, 1.9f * width);
+
+    // Its underside slopes up from the lip to the tip, so that the nostrils show
+    // from the front.
+    auto tx = x / (0.0166f * wide * shape.noseTip);
+    auto ty = stretched - 0.0294f;
+    ty /= ty < 0.f ? 0.0094f : 0.0120f * shape.noseTip;
+    auto tip = 0.0212f * shape.noseLength * std::exp(-std::pow(tx * tx + ty * ty, 1.45f));
+
+    auto wx = (ax - 0.0140f * wide * shape.noseWings) / (0.0066f * wide);
+    auto wy = stretched - 0.0264f;
+    wy /= wy < 0.f ? 0.0064f : 0.0080f;
+    auto wing = std::exp(-std::pow(wx * wx + wy * wy, 1.5f));
+
+    auto nx = (ax - 0.0074f * wide) / (0.0044f * shape.nostrils);
+    auto ny = (stretched - 0.0196f) / (0.0032f * shape.nostrils);
+    auto nostril = std::exp(-std::pow(nx * nx + ny * ny, 1.6f));
+
+    auto out = smoothMax(smoothMax(ridge, tip, 0.0035f), foot + 0.0108f * wing, 0.0034f);
+
+    return {side * 0.0012f * wing * smoothStep(-0.4f, 0.8f, wx),
+            0.0035f * nostril,
+            std::max(out - 0.0013f, 0.f) - 0.0070f * nostril};
 }
 
 float HeadSurface::sculpted(float x,
@@ -313,7 +380,7 @@ float HeadSurface::sculpted(float x,
                             const FaceShape& face) const
 {
     auto ax = std::abs(x);
-    auto result = noseDepth(x, height);
+    auto result = (1.f - shape.noseSoftness) * noseDepth(x, height);
 
     // Brow ridge, the dip between the brows, temples and eye sockets.
     result += 0.0042f * shape.browRidge * bell(height - 0.0855f, 0.0085f)
@@ -331,18 +398,24 @@ float HeadSurface::sculpted(float x,
 
     // From the nose's wings past the mouth's corners.
     auto foldX = 0.0205f + 0.33f * (0.0240f - height);
-    auto fold = bell(ax - foldX, 0.0034f) * smoothStep(-0.014f, 0.002f, height)
+    auto fold = bell(ax - foldX, 0.0034f + 0.0014f * shape.folds) * smoothStep(-0.014f, 0.002f, height)
                 * smoothStep(0.031f, 0.021f, height);
     auto depth = (0.0010f + 0.0014f * age) * (1.f - 0.8f * shape.softness) + 0.0022f * face.smile + 0.0018f * face.raise
                  + 0.0020f * face.strain;
-    result -= depth * fold;
+    auto pulled = shape.folds
+                  * (0.1f + 0.7f * face.raise + 0.6f * face.wide + 0.35f * face.jaw
+                     - 0.3f * face.round);
+    result -= (depth + 0.0010f * pulled) * fold;
+    result += 0.0016f * pulled * bell(ax - foldX - 0.0085f, 0.0065f)
+              * smoothStep(-0.016f, 0.004f, height) * smoothStep(0.040f, 0.024f, height);
 
     // The mound of the teeth, the groove under the nose, the lips.
     auto d = height - mouthLine;
     auto half = mouthHalfWidth();
     result += 0.0056f * bell(x, 0.0270f) * bell(d - 0.003f, 0.0170f);
     auto groove = smoothStep(0.0060f, 0.0100f, d) * smoothStep(0.0195f, 0.0160f, d);
-    result += groove * (0.0008f * bell(ax - 0.0044f, 0.0020f) - 0.0011f * bell(x, 0.0024f));
+    result += groove * (1.f - 0.6f * shape.softness)
+              * (0.0008f * bell(ax - 0.0044f, 0.0020f) - 0.0011f * bell(x, 0.0024f));
 
     auto lip = lipHeight(x, isUpper);
 
@@ -350,7 +423,8 @@ float HeadSurface::sculpted(float x,
     {
         auto s = d / lip;
         auto p = std::sqrt(1.f - (x / half) * (x / half));
-        auto full = (isUpper ? 0.0040f : 0.0050f) * (0.35f + 0.65f * shape.lips)
+        auto full = (isUpper ? 0.0040f * shape.upperLip : 0.0050f * shape.lowerLip)
+                    * (0.35f + 0.65f * shape.lips)
                     * (1.f - 0.25f * face.wide + 0.2f * face.round
                        - (isUpper ? 0.25f : 0.45f) * face.jaw);
         auto swell = s < 1.f ? std::pow(std::sin(std::numbers::pi_v<float>
@@ -378,7 +452,7 @@ float HeadSurface::sculpted(float x,
                   * bell(height - line, 0.0016f)
                   * bell(x, 0.032f);
 
-    result -= 0.0014f * face.browDown * bell(ax - 0.0050f, 0.0019f)
+    result -= 0.0020f * face.browDown * bell(ax - 0.0050f, 0.0019f)
               * bell(height - 0.0830f, 0.0070f);
 
     // Strain: furrows between the brows and across the nose's root.
@@ -410,6 +484,9 @@ float HeadSurface::eyeRadius() const
 
 Vec3 HeadSurface::point(const SkinSpot& spot, const FaceShape& face) const
 {
+    if (cage)
+        return cage->point(spot, face);
+
     auto place = lofted(spot);
     auto restX = place.x;
     auto turn = std::abs(spot.azimuth);
@@ -439,7 +516,8 @@ Vec3 HeadSurface::point(const SkinSpot& spot, const FaceShape& face) const
         auto nearLower = isUpper ? 0.f : smoothStep(0.f, 1.f, 1.f + d / 0.016f);
 
         shift.x += side * corner * belowEyes
-                   * (0.0068f * face.wide + 0.0062f * face.smile - 0.0030f * face.jaw);
+                   * (0.0068f * face.wide + 0.0062f * face.smile
+                      - 0.0030f * (1.f - shape.openCorners) * face.jaw);
         shift.x -= x * 0.36f * around * face.round;
         shift.z += 0.0062f * around * bell(x, 0.024f) * face.round;
         shift.y += nearUpper * p
@@ -455,9 +533,24 @@ Vec3 HeadSurface::point(const SkinSpot& spot, const FaceShape& face) const
             shift.y -= 0.0012f * p * face.jaw * bell(d - 0.0080f * shape.lips, 0.0040f);
         else
         {
-            shift.y += 0.0042f * p * face.jaw * bell(d + 0.0105f * shape.lips, 0.0050f);
-            shift.z -= 0.0034f * nearLower * p * face.jaw;
+            // A full one keeps more of its red.
+            auto thinner = p * face.jaw / shape.lowerLip;
+            shift.y += 0.0042f * thinner * bell(d + 0.0105f * shape.lips, 0.0050f);
+            shift.z -= 0.0034f * nearLower * thinner;
         }
+
+        if (isUpper)
+        {
+            auto bared = shape.upperTeeth * nearUpper * p;
+            shift.y += bared * (0.0055f * face.jaw + 0.0030f * face.raise);
+            shift.z -= bared * (0.0030f * face.jaw + 0.0028f * face.raise);
+        }
+        else
+            shift.y += shape.upperTeeth * nearLower * p
+                       * (0.0052f * face.jaw + 0.0044f * face.drop);
+
+        shift.y += 0.0010f * shape.crooked * x / 0.0255f * belowEyes
+                   * bell(x, 0.040f) * bell(d - 0.012f, 0.024f);
 
         // Strain: the cheeks go up under the eyes, the corners back, the
         // nostrils wide.
@@ -481,13 +574,13 @@ Vec3 HeadSurface::point(const SkinSpot& spot, const FaceShape& face) const
         auto across = smoothStep(0.f, 0.013f, ax) * smoothStep(0.078f, 0.055f, ax);
         auto up = across * smoothStep(0.073f, 0.087f, height)
                   * smoothStep(0.137f, 0.095f, height);
-        auto down = across * smoothStep(0.073f, 0.085f, height)
+        auto down = across * smoothStep(0.072f, 0.086f, height)
                     * smoothStep(0.118f, 0.093f, height);
         auto inner = smoothStep(0.040f, 0.012f, ax);
         shift.y += 0.0066f * face.browUp * up;
-        shift.y -= face.browDown * down * (0.0034f + 0.0026f * inner);
-        shift.x -= side * 0.0030f * face.browDown * down * inner;
-        shift.z += 0.0014f * face.browDown * down;
+        shift.y -= face.browDown * down * (0.0042f + 0.0040f * inner);
+        shift.x -= side * 0.0042f * face.browDown * down * inner;
+        shift.z += 0.0022f * face.browDown * down;
         shift.y -= 0.0030f * face.strain * down * inner;
         shift.x -= side * 0.0024f * face.strain * down * inner;
 
@@ -518,9 +611,11 @@ Vec3 HeadSurface::point(const SkinSpot& spot, const FaceShape& face) const
         auto ry = dy / (tall * 1.12f);
         auto onEye = 1.f - smoothStep(0.6f, 1.f, std::sqrt(rx * rx + ry * ry));
 
-        place.x += shift.x * front + side * swell;
-        place.y += shift.y * front + newDy - dy + 0.085f * outwards * onEye;
-        place.z += depth + shift.z * front + slide * front;
+        auto nose = broadNose(x, height) * (shape.noseSoftness * front);
+
+        place.x += shift.x * front + side * swell + nose.x;
+        place.y += shift.y * front + newDy - dy + 0.085f * outwards * onEye + nose.y;
+        place.z += depth + shift.z * front + slide * front + nose.z;
 
         if (onEye > 0.f)
         {
@@ -533,7 +628,7 @@ Vec3 HeadSurface::point(const SkinSpot& spot, const FaceShape& face) const
             auto lidZ = smoothMax(centre.z + std::sqrt(std::max(ball, 0.f)), socket, 0.0016f);
 
             if (lidUp)
-                lidZ -= 0.0016f * (1.f - 0.7f * face.blink)
+                lidZ -= 0.0009f * (1.f - 0.7f * face.blink)
                         * bell(newDy - 0.0092f * scale, 0.0016f);
 
             place.z += (lidZ - place.z) * onEye;
@@ -546,14 +641,15 @@ Vec3 HeadSurface::point(const SkinSpot& spot, const FaceShape& face) const
         // By where the point is at rest, so that both lips still meet at the
         // corners when these move inwards.
         auto u = std::min(std::abs(restX) / half, 1.f);
-        auto p = std::pow(1.f - u * u, 0.56f);
+        auto p = std::pow(1.f - u * u, 0.56f - 0.08f * shape.openCorners);
+        auto corner = 0.44f - 0.14f * shape.openCorners;
         auto weight = 0.f;
 
         if (isUpper)
-            weight = 0.44f * (1.f - p) * (1.f - smoothStep(0.f, 0.034f, d));
+            weight = corner * (1.f - p) * (1.f - smoothStep(0.f, 0.034f, d));
         else
         {
-            auto edge = 0.44f + 0.56f * p;
+            auto edge = corner + (1.f - corner) * p;
             weight = edge + (1.f - edge) * smoothStep(0.f, 0.018f, -d);
         }
 
@@ -578,6 +674,9 @@ Vec3 HeadSurface::normal(const SkinSpot& spot) const
     if (spot.height > domeHeight(88.f))
         return {0.f, 1.f, 0.f};
 
+    if (cage)
+        return cage->normal(spot);
+
     return normalize(cross(move(0.6f, 0.f) - move(-0.6f, 0.f),
                            move(0.f, 0.0008f) - move(0.f, -0.0008f)));
 }
@@ -589,12 +688,18 @@ SkinSpot HeadSurface::spotAt(float x, float height) const
 
 Vec3 HeadSurface::pushedOut(const Vec3& point, float clearance, float farthest) const
 {
+    auto result = pushedOffEgg(point, clearance, farthest);
+    return cage ? cage->lifted(*this, result, clearance) : result;
+}
+
+Vec3 HeadSurface::pushedOffEgg(const Vec3& point, float clearance, float farthest) const
+{
     if (point.y < jawLine)
         return point;
 
     if (farthest > clearance && point.y > 0.03f)
     {
-        auto inside = pushedOut(point, farthest);
+        auto inside = pushedOffEgg(point, farthest, 0.f);
 
         // Beyond the farthest: brought back to it, along the same line.
         if (length(inside - point) < 1e-6f)
@@ -625,7 +730,7 @@ Vec3 HeadSurface::pushedOut(const Vec3& point, float clearance, float farthest) 
     return centre + (point - centre) / share;
 }
 
-Vector<FaceShape> targetShapes(FaceRegion region)
+Vector<FaceShape> targetShapes(FaceRegion region, bool isSculpted)
 {
     auto shapes = Vector<FaceShape> {};
     shapes.add(FaceShape {});
@@ -638,7 +743,7 @@ Vector<FaceShape> targetShapes(FaceRegion region)
         shapes.add({.smile = 1.f});
         shapes.add({.raise = 1.f});
         shapes.add({.drop = 1.f});
-        shapes.add({.strain = 1.f});
+        shapes.add(isSculpted ? FaceShape {.bared = 1.f} : FaceShape {.strain = 1.f});
         return shapes;
     }
 
@@ -657,7 +762,7 @@ Primitive joinedOnFace(const HeadSurface& surface,
                        FaceRegion region)
 {
     auto result = Primitive {};
-    auto shapes = targetShapes(region);
+    auto shapes = targetShapes(region, surface.getCage() != nullptr);
     result.morphTargets.resize(shapes.size());
 
     for (const auto& piece: pieces)
@@ -713,6 +818,7 @@ FacePose blend(const FacePose& from, const FacePose& to, float amount)
     result.smile = mix(from.smile, to.smile);
     result.upperLipRaise = mix(from.upperLipRaise, to.upperLipRaise);
     result.lowerLipDrop = mix(from.lowerLipDrop, to.lowerLipDrop);
+    result.teethBared = mix(from.teethBared, to.teethBared);
     result.strain = mix(from.strain, to.strain);
     result.gaze = lerp(from.gaze, to.gaze, amount);
 
@@ -734,6 +840,7 @@ FacePose added(const FacePose& base, const FacePose& extra, float amount)
     sum.smile += extra.smile;
     sum.upperLipRaise += extra.upperLipRaise;
     sum.lowerLipDrop += extra.lowerLipDrop;
+    sum.teethBared += extra.teethBared;
     sum.strain += extra.strain;
     sum.gaze += extra.gaze;
 
@@ -746,20 +853,35 @@ FacePose added(const FacePose& base, const FacePose& extra, float amount)
     return blend(base, sum, amount);
 }
 
+float restedLid(float asked)
+{
+    constexpr auto rest = 0.17f;
+    constexpr auto wide = 0.2f;
+
+    // Wide open is as wide as ever.
+    if (asked < 0.f)
+        return rest + (asked - rest) * smoothStep(0.f, wide, -asked);
+
+    // Lids that a face lowers a little are not lowered twice.
+    return std::min(std::hypot(rest, asked), 1.f);
+}
+
 void applyFacePose(StagePose& pose, const HeadParts& head, const FacePose& face)
 {
     auto unit = [](float value) { return std::clamp(value, 0.f, 1.f); };
     auto jaw = std::clamp(face.jawOpen, 0.f, 1.35f);
     auto smile = unit(face.smile);
     auto raise = unit(face.upperLipRaise);
+    auto strain = unit(face.strain);
+    auto isSculpted = head.isSculpted;
     float lower[] = {1.f,
                      jaw,
-                     unit(face.mouthWide),
+                     unit(face.mouthWide) + (isSculpted ? strainWide * strain : 0.f),
                      unit(face.mouthRound),
-                     smile,
+                     smile + (isSculpted ? strainSmile * strain : 0.f),
                      raise,
                      unit(face.lowerLipDrop),
-                     unit(face.strain)};
+                     isSculpted ? unit(face.teethBared) : strain};
 
     for (auto node: head.lowerFace)
         for (int i = 0; i < 8; ++i)
@@ -768,7 +890,8 @@ void applyFacePose(StagePose& pose, const HeadParts& head, const FacePose& face)
     for (auto side: {0, 1})
     {
         // Through the half-shut shape, for the lid goes round the eyeball.
-        auto lid = std::clamp(face.lids[side], -0.4f, 1.f);
+        auto asked = std::clamp(face.lids[side], -0.4f, 1.f);
+        auto lid = isSculpted ? restedLid(asked) : asked;
         auto shut = std::max(0.f, 2.f * lid - 1.f);
         auto half = lid < 0.5f ? 2.f * lid : 1.f - shut;
         auto brow = std::clamp(face.brows[side], -1.f, 1.f);
@@ -793,8 +916,8 @@ void applyFacePose(StagePose& pose, const HeadParts& head, const FacePose& face)
     // The skin takes the straight way to wide open, not the hinge's arc: the
     // teeth keep up with it.
     auto teeth = Vec3 {0.f, HeadSurface::mouthLine, 0.09f} - HeadSurface::jawHinge();
-    auto open = turnX(HeadSurface::jawDegrees) * teeth;
-    auto turned = turnX(HeadSurface::jawDegrees * jaw);
+    auto open = turnX(head.jawDegrees) * teeth;
+    auto turned = turnX(head.jawDegrees * jaw);
     auto placement = pose.rest(head.jaw);
     placement.translation += teeth + (open - teeth) * jaw - turned * teeth;
     placement.rotation = turned;
@@ -836,36 +959,37 @@ FacePose expression(Expression name)
                     .upperLipRaise = 0.35f,
                     .lowerLipDrop = 0.5f};
         case Expression::Scream:
+            // The brows are past their end, to stay low where a take blends it.
             return {.jawOpen = 1.f,
                     .mouthWide = 0.35f,
                     .upperLipRaise = 0.75f,
                     .lowerLipDrop = 0.3f,
-                    .brows = {-0.85f, -0.85f},
-                    .lids = {0.42f, 0.42f}};
+                    .brows = {-1.4f, -1.4f},
+                    .lids = {0.22f, 0.22f}};
         case Expression::Snarl:
             return {.jawOpen = 0.22f,
                     .mouthWide = 0.55f,
                     .upperLipRaise = 1.f,
                     .lowerLipDrop = 0.7f,
                     .brows = {-1.f, -1.f},
-                    .lids = {0.2f, 0.2f}};
+                    .lids = {0.12f, 0.12f}};
         case Expression::Smile:
-            return {.smile = 0.85f, .brows = {0.2f, 0.2f}, .lids = {0.16f, 0.16f}};
+            return {.smile = 0.85f, .brows = {0.2f, 0.2f}, .lids = {0.08f, 0.08f}};
         case Expression::Laugh:
             return {.jawOpen = 0.45f,
                     .mouthWide = 0.35f,
                     .smile = 1.f,
                     .upperLipRaise = 0.35f,
                     .brows = {0.35f, 0.35f},
-                    .lids = {0.55f, 0.55f}};
+                    .lids = {0.48f, 0.48f}};
         case Expression::Concentration:
-            return {.brows = {-0.6f, -0.6f}, .lids = {0.28f, 0.28f}, .gaze = {0.f, -14.f}};
+            return {.brows = {-0.6f, -0.6f}, .lids = {0.18f, 0.18f}, .gaze = {0.f, -14.f}};
         case Expression::EyesClosed:
             return {.brows = {0.15f, 0.15f}, .lids = {1.f, 1.f}};
         case Expression::Stare:
-            return {.brows = {-0.35f, -0.35f}, .lids = {-0.12f, -0.12f}};
+            return {.brows = {-0.35f, -0.35f}, .lids = {-0.2f, -0.2f}};
         case Expression::Strain:
-            return {.strain = 1.f, .brows = {-0.7f, -0.7f}, .lids = {0.28f, 0.28f}};
+            return {.strain = 1.f, .brows = {-0.7f, -0.7f}, .lids = {0.18f, 0.18f}};
     }
 
     return {};

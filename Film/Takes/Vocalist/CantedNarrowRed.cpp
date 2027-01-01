@@ -55,10 +55,15 @@ void blocking(double filmTime, StagePose& pose)
     how.movement = 0.6f;
     how.manner.look = lens().pixel(600.f, 460.f, 0.12f);
     how.manner.frown = 0.2f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Round and small, where canted-close-red beside it is open.
+    MouthFit::fit(
+        sung.face,
+        filmTime,
+        {.round = 0.4f, .wide = 0.f, .lips = 0.2f, .lids = 0.3f},
+        {{.from = 135.3, .to = 135.6, .mouth = {.jawOpen = 0.52f, .mouthRound = 1.f}}});
+    showSinger(pose, room, sung);
 }
 
 Look look()

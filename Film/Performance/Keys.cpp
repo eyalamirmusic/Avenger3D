@@ -802,6 +802,26 @@ struct HandState
     float hold = 0.f;
 };
 
+const KeysTrace& traceOf(const KeysPlaying& how, Side side)
+{
+    return side == Side::Left ? how.leftTrace : how.rightTrace;
+}
+
+HandState stateOf(const TracedKeysPose& traced)
+{
+    auto state = HandState {};
+    state.x = traced.tips[static_cast<std::size_t>(Finger::Middle)].contact.x;
+
+    for (std::size_t i = 0; i < traced.tips.size(); ++i)
+    {
+        const auto& tip = traced.tips[i];
+        state.fingers[i] = {.x = tip.contact.x, .down = tip.down, .note = tip.note};
+        state.hold = std::max(state.hold, tip.down);
+    }
+
+    return state;
+}
+
 double secondsFor(float metres)
 {
     return 0.13 + 0.9 * metres;
@@ -1023,8 +1043,17 @@ public:
         , weight(beatToUse.weight(timeToUse))
     {
         for (auto side: sides)
-            states[static_cast<std::size_t>(side)] =
-                stateOf({keys, beat, how, side}, keys, how, time);
+        {
+            auto i = static_cast<std::size_t>(side);
+
+            if (const auto& trace = traceOf(how, side); !trace.empty())
+            {
+                traces[i] = tracedAt(trace, keys.keyboard, time);
+                states[i] = stateOf(*traces[i]);
+            }
+            else
+                states[i] = stateOf({keys, beat, how, side}, keys, how, time);
+        }
     }
 
     FigurePose play(const FigurePose& base)
@@ -1294,11 +1323,13 @@ private:
         return 1.f - smooth(0.085, 0.15, apart);
     }
 
-    // Low and on the elbow's own side, also when the hand is on the other.
+    // Low and on the elbow's own side, also when the hand is on the other. By the
+    // body for a traced hand, so that its forearm comes in along the keys.
     Vec3 elbowHint(Side side, const FigurePose& pose) const
     {
+        auto outwards = traces[static_cast<std::size_t>(side)] ? 0.f : 0.13f;
         return pointsOf(figure, pose).shoulderTops[static_cast<std::size_t>(side)]
-               + keyboardPlace.rotation * Vec3 {0.13f * signOf(side), -0.5f, -0.12f};
+               + keyboardPlace.rotation * Vec3 {outwards * signOf(side), -0.5f, -0.12f};
     }
 
     // The hand on the keys, moving the arm of `pose`.
@@ -1397,6 +1428,19 @@ private:
                          keyboardPlace.rotation * Vec3 {0.f, 1.f, 0.f});
         }
 
+        return {heldIn(figure, pose, side), pose.hand(side), elbowRaise};
+    }
+
+    ArmPose onTracedKeys(Side side, const TracedKeysPose& traced, FigurePose& pose) const
+    {
+        constexpr auto elbowRaise = 0.f;
+        placeTracedHand(figure,
+                        keys.keyboard,
+                        keyboardPlace,
+                        side,
+                        traced,
+                        {.elbowRaise = elbowRaise, .elbowHint = elbowHint(side, pose)},
+                        pose);
         return {heldIn(figure, pose, side), pose.hand(side), elbowRaise};
     }
 
@@ -1532,6 +1576,20 @@ private:
                         6.f};
             }
 
+            case HandAction::OverLap:
+            {
+                constexpr auto keyLength = 0.148f;
+                const auto& white = *keys.white;
+                auto front = white.fingertip.z + white.fingertipOnKey.z - keyLength;
+                auto wrist = Vec3 {state(side).x + 0.01f * sign,
+                                   white.fingertip.y + 0.02f,
+                                   front - 0.15f};
+                auto turn = turnY(20.f * sign) * turnX(12.f);
+                return {at(pointIn(keyboardPlace, wrist), keyboardPlace.rotation * turn),
+                        blended(relaxedHand(), fistHand(), 0.55f),
+                        6.f};
+            }
+
             case HandAction::Flourish:
                 return {at(playing.wrist.translation
                                + facing * Vec3 {0.15f * sign, 0.3f, -0.06f},
@@ -1560,7 +1618,8 @@ private:
                 now = &moment;
 
         auto playing = free;
-        auto from = onKeys(side, playing);
+        const auto& traced = traces[static_cast<std::size_t>(side)];
+        auto from = traced ? onTracedKeys(side, *traced, playing) : onKeys(side, playing);
         auto keep = &playing;
         auto moved = free;
 
@@ -1570,7 +1629,8 @@ private:
             auto there = during(*now, side, free, from, amount);
 
             // To the lap first back over the edge of the keys, then down.
-            auto isLap = now->action == HandAction::Lap;
+            auto isLap =
+                now->action == HandAction::Lap || now->action == HandAction::OverLap;
             auto across = isLap ? smooth(0.0, 0.7, amount) : amount;
             auto down = isLap ? smooth(0.3, 1.0, amount) : amount;
             auto position = lerp(from.wrist.translation, there.wrist.translation, across);
@@ -1607,7 +1667,49 @@ private:
     float level = 0.f;
     float weight = 0.f;
     std::array<HandState, 2> states;
+    std::array<std::optional<TracedKeysPose>, 2> traces;
 };
+
+// Of a trace, the frames that press a key the finger was not holding already.
+void addTracedStrikes(const KeysTrace& trace,
+                      Side side,
+                      double from,
+                      double to,
+                      std::vector<KeyStrike>& strikes)
+{
+    for (auto finger: digits)
+    {
+        auto fingerIn = [finger](const TracedHand& hand)
+        { return hand.fingers[static_cast<std::size_t>(finger)]; };
+
+        auto holds = [&](std::size_t frame, int note)
+        {
+            auto now = fingerIn(trace[frame]);
+            return now.touch == KeyTouch::Pressed && now.note == note;
+        };
+
+        for (std::size_t i = 0; i < trace.size(); ++i)
+        {
+            auto note = fingerIn(trace[i]).note;
+
+            if (!holds(i, note) || (i > 0 && holds(i - 1, note)) || trace[i].time < from
+                || trace[i].time >= to)
+                continue;
+
+            auto last = i;
+
+            while (last + 1 < trace.size() && holds(last + 1, note))
+                ++last;
+
+            strikes.push_back({.time = trace[i].time,
+                               .release = trace[last].time,
+                               .side = side,
+                               .finger = finger,
+                               .note = note,
+                               .strength = 1.f});
+        }
+    }
+}
 } // namespace
 
 FigurePose playKeys(const FigureParts& player,
@@ -1633,6 +1735,13 @@ std::vector<KeyStrike> strikesOf(const KeyboardParts& keyboard,
     auto strikes = std::vector<KeyStrike> {};
 
     for (auto side: sides)
+    {
+        if (const auto& trace = traceOf(how, side); !trace.empty())
+        {
+            addTracedStrikes(trace, side, from, to, strikes);
+            continue;
+        }
+
         for (const auto& stroke:
              HandScore {keys, beat, how, side}.strokesBetween(from, to + 2.0, 1))
             for (auto finger: digits)
@@ -1648,6 +1757,7 @@ std::vector<KeyStrike> strikesOf(const KeyboardParts& keyboard,
                                        .note = stroke.grasp.notes[i],
                                        .strength = stroke.strength});
             }
+    }
 
     std::ranges::stable_sort(strikes, {}, &KeyStrike::time);
     return strikes;

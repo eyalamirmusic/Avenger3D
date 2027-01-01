@@ -4,6 +4,7 @@
 
 #include <EACPModels/Model/Mesh.h>
 
+#include <memory>
 #include <string>
 
 // A head with a face that moves. Styles are in HeadStyles.h, expressions in
@@ -66,6 +67,10 @@ enum class GlassesStyle
     ThinRectangular,
     ThinRound,
     BlackFrame,
+
+    // The singer's: fine dark metal with black temples, close to the face, and
+    // coated lenses that show the lamps.
+    FineMetal,
 
     // Dark wraparound sunglasses.
     Wraparound
@@ -147,8 +152,22 @@ struct HeadShape
     // mouth, the chin short.
     float softness = 0.f;
 
-    // A broad, round tip between close wings, with shallow nostrils.
+    // A broad nose: a round tip between full wings, over open nostrils.
     float noseSoftness = 0.f;
+
+    // The folds from the nose past the mouth, and the cheeks beside them, as
+    // the mouth moves.
+    float folds = 0.f;
+
+    // The upper lip goes up and back off the teeth as the mouth opens, and the
+    // lower one stays over its own.
+    float upperTeeth = 0.f;
+
+    // The corners stay up and apart when the jaw goes down: no round hole.
+    float openCorners = 0.f;
+
+    // One side of the nose and mouth a little higher than the other.
+    float crooked = 0.f;
 
     // The lids rest lower on the iris.
     float heavyLids = 0.f;
@@ -158,6 +177,22 @@ struct HeadShape
 
     // A factor: from the front, a deep one looks like a gap between two teeth.
     float tongueGroove = 1.f;
+
+    // Factors for a nose with noseSoftness: how far apart its wings are, how
+    // wide the ball of the tip, how big the nostrils.
+    float noseWings = 1.f;
+    float noseTip = 1.f;
+    float nostrils = 1.f;
+
+    // Factors on top of `lips`, and the depth of the upper one's bow.
+    float upperLip = 1.f;
+    float lowerLip = 1.f;
+    float lipBow = 1.f;
+
+    // The singer's face modelled by hand (CageFace.h) instead of the one made
+    // from these numbers, of which `eyes`, `forehead` and those of ears, hair
+    // and brows still count. It has one form: his.
+    bool sculpted = false;
 };
 
 struct HeadOptions
@@ -183,6 +218,13 @@ struct HeadOptions
     // and how much redder than the skin the lips.
     float lashes = 1.f;
     float eyeWhite = 1.f;
+
+    // 0 to 1: eyes deep in their sockets, dark under the brows and beside the
+    // nose, and more shade from the upper lids.
+    float deepEyes = 0.f;
+
+    // 0 to 1: how much of the skin shows between the hairs of the brows.
+    float sparseBrows = 0.f;
     float lipRed = 1.f;
 
     // Lines round the eyes, mouth and forehead: 0 is 20 years old, 1 is 60.
@@ -234,6 +276,12 @@ struct HeadParts
 
     // The lower teeth and tongue, on the jaw's hinge.
     NodeHandle jaw;
+
+    // How far that turns at FacePose::jawOpen = 1.
+    float jawDegrees = 0.f;
+
+    // The lower face then has the targets of a sculpted one, see targetShapes().
+    bool isSculpted = false;
 
     // Invalid where there are none; those of the first accessories.
     NodeHandle glasses;
@@ -290,8 +338,13 @@ struct FaceShape
     float blink = 0.f;
     float strain = 0.f;
 
+    // Both rows of teeth, the jaw all but shut: a sculpted face only.
+    float bared = 0.f;
+
     // Lips apart without the jaw: only in the shape that traced light sees.
     float part = 0.f;
+
+    bool operator==(const FaceShape&) const = default;
 };
 
 // A place on the skin: degrees around from the front towards +X, and a height,
@@ -308,6 +361,8 @@ struct SkinSpot
     // Which lip or lid the line between two belongs to.
     bool isUpper = true;
 };
+
+class CageSurface;
 
 class HeadSurface
 {
@@ -336,6 +391,10 @@ public:
 
     const HeadShape& getShape() const { return shape; }
 
+    // None unless the shape is sculpted. It then answers point, normal and what
+    // is asked about the mouth, for the same spots.
+    const CageSurface* getCage() const { return cage.get(); }
+
     static constexpr auto domeStart = 0.105f;
     static constexpr auto jawLine = -0.045f;
     static constexpr auto mouthLine = -0.004f;
@@ -351,14 +410,17 @@ private:
     };
 
     Section sectionAt(float height) const;
+    Vec3 pushedOffEgg(const Vec3& point, float clearance, float farthest) const;
     float frontDepth(float x, float height) const;
     Vec3 lofted(const SkinSpot& spot) const;
     float sculpted(float x, float height, bool isUpper, const FaceShape& face) const;
     float fullness(float x, float height) const;
     float noseDepth(float x, float height) const;
+    Vec3 broadNose(float x, float height) const;
 
     HeadShape shape;
     float age = 0.2f;
+    std::shared_ptr<const CageSurface> cage;
 };
 
 // Triangles that grow from one spot and move with it.
@@ -380,8 +442,9 @@ Primitive joinedOnFace(const HeadSurface& surface,
                        FaceRegion region);
 
 // The region's targets as shapes; the first is what is always on, for the skin
-// is built a little smaller than it is drawn (see characters-heads.md).
-Vector<FaceShape> targetShapes(FaceRegion region);
+// is built a little smaller than it is drawn (see characters-heads.md). Below, a
+// sculpted face has bared teeth instead of strain, which is wide and smile there.
+Vector<FaceShape> targetShapes(FaceRegion region, bool isSculpted = false);
 
 // Adds a mesh that has the targets, the first of them on.
 NodeHandle addOnFace(StageBuilder& builder,

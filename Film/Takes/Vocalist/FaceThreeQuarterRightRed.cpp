@@ -54,12 +54,14 @@ void blocking(double filmTime, StagePose& pose)
     how.manner.look = lens().pixel(1000.f, 400.f, 0.2f);
     how.manner.chinUp = 17.f;
     how.manner.tilt = -13.f;
-    how.manner.eyesShut = 0.2f;
     how.manner.frown = 0.7f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Worried, his mouth hanging open, the lips slack over the teeth.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.least = 0.34f, .round = 0.15f, .wide = 0.1f, .lips = 0.2f});
+    showSinger(pose, room, sung);
 }
 
 Look look()

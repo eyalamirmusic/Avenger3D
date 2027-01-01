@@ -1,5 +1,8 @@
 #include "Film/Characters/Cast.h"
+#include "Film/Performance/Keyframes.h"
 #include "Film/Performance/Keys.h"
+#include "Film/Takes/Keys/HandsTopDownTrace.h"
+#include "Film/Takes/Keys/SideRightFaceToCameraTrace.h"
 
 #include <NanoTest/NanoTest.h>
 
@@ -158,6 +161,42 @@ Vec3 contactOf(const FigurePose& pose, Side side, Finger finger)
     auto place = Band::keyboardPlace();
     auto point = tip.centre - Vec3 {0.f, tip.radius, 0.f};
     return place.rotation.conjugate() * (point - place.translation);
+}
+
+// What the film's shot from above follows.
+KeysPlaying tracedPlaying()
+{
+    auto how = KeysPlaying {};
+    how.leftTrace = HandsTopDownTrace::left();
+    how.rightTrace = HandsTopDownTrace::right();
+    how.song = &song();
+    return how;
+}
+
+// The shot from the treble end, where keys are seen going down.
+KeysPlaying tracedPressing()
+{
+    auto how = KeysPlaying {};
+    how.leftTrace = SideRightFaceToCameraTrace::left();
+    how.rightTrace = SideRightFaceToCameraTrace::right();
+    how.song = &song();
+    return how;
+}
+
+std::vector<int> keysDown(double time, const KeysPlaying& how)
+{
+    auto stage = StagePose {band().builder.getModel()};
+    auto rest = stage.getPose().locals;
+    band().played(time, how, stage);
+    auto down = std::vector<int> {};
+
+    for (const auto& key: band().keyboard.keys)
+        if (turnBetween(rest[key.node.index].rotation,
+                        stage.getPose().locals[key.node.index].rotation)
+            > 0.05f)
+            down.push_back(key.note);
+
+    return down;
 }
 } // namespace
 
@@ -386,4 +425,210 @@ auto keysTold = test("KeysPerformance/strikesWhenATakeSaysSo") = []
             times.push_back(strike.time);
 
     check(times == how.left.strikes);
+};
+
+auto keysTraced = test("KeysPerformance/tracedFingersAreOnTheirKeys") = []
+{
+    auto how = tracedPlaying();
+    auto worst = Vec3 {};
+
+    for (auto side: sides)
+        for (const auto& hand: side == Side::Left ? how.leftTrace : how.rightTrace)
+        {
+            auto pose = band().played(hand.time, how);
+
+            for (auto finger: digits)
+            {
+                const auto& traced = hand.fingers[static_cast<std::size_t>(finger)];
+                const auto& key = *band().keyboard.findKey(traced.note);
+                auto contact = contactOf(pose, side, finger);
+                auto back = key.fingertip.z + key.fingertipOnKey.z;
+                auto miss = Vec3 {
+                    std::abs(contact.x - (key.fingertip.x - 0.001f * traced.aside)),
+                    std::max(key.fingertip.y - contact.y, 0.f),
+                    std::abs(back - contact.z - 0.001f * traced.fromPanel)};
+                worst = {std::max(worst.x, miss.x),
+                         std::max(worst.y, miss.y),
+                         std::max(worst.z, miss.z)};
+
+                if (miss.x > 0.002f || miss.y > 0.002f || miss.z > 0.004f)
+                    std::printf("MEASURE   %.2f %s finger %d: x %.1f under %.1f z %.1f\n",
+                                hand.time,
+                                side == Side::Left ? "left" : "right",
+                                static_cast<int>(finger) + 1,
+                                1000.f * miss.x,
+                                1000.f * miss.y,
+                                1000.f * miss.z);
+            }
+        }
+
+    std::printf("MEASURE traced: worst %.1f mm across, %.1f under, %.1f along\n",
+                1000.f * worst.x,
+                1000.f * worst.y,
+                1000.f * worst.z);
+    check(worst.x < 0.002f);
+    check(worst.y < 0.002f);
+    check(worst.z < 0.004f);
+};
+
+auto keysTracedSmooth = test("KeysPerformance/tracedHandsMoveWithoutJumps") = []
+{
+    constexpr auto step = 1.0 / 200.0;
+    auto how = tracedPlaying();
+    auto largest = Largest {};
+    auto farthest = 0.f;
+    auto before = band().played(84.4, how);
+
+    for (auto time = 84.4 + step; time < 85.25; time += step)
+    {
+        auto now = band().played(time, how);
+        compare(before, now, time, largest);
+
+        for (auto side: sides)
+            for (auto finger: digits)
+                farthest = std::max(farthest,
+                                    length(contactOf(now, side, finger)
+                                           - contactOf(before, side, finger)));
+        before = now;
+    }
+
+    std::printf("MEASURE traced: in 5 ms at most %.1f mm, body %.1f, finger %.1f degrees\n",
+                1000.f * farthest,
+                largest.body,
+                largest.finger);
+
+    // The quickest is the slide of the index finger onto the black key, in 40 ms.
+    // Per second the fingers may turn as fast as in movesWithoutJumps.
+    check(farthest < 0.004f);
+    check(largest.body < 5.f);
+    check(largest.finger < 55.f * static_cast<float>(step / frame));
+};
+
+auto keysTracedStill = test("KeysPerformance/tracedKeysMoveOnlyWhenPressed") = []
+{
+    auto how = tracedPlaying();
+    check(strikesOf(band().keyboard, how, 80.0, 90.0).empty());
+
+    for (auto time = 84.4; time < 85.5; time += 0.02)
+        check(keysDown(time, how).empty());
+
+    // The right little finger, on F sharp, presses it and lets it go.
+    for (auto& hand: how.rightTrace)
+        if (hand.time > 84.9 && hand.time < 85.1)
+            hand.fingers[4].touch = KeyTouch::Pressed;
+
+    check(keysDown(84.8, how).empty());
+    check(keysDown(84.96, how) == std::vector {78});
+    check(keysDown(85.0, how) == std::vector {78});
+    check(keysDown(85.13, how).empty());
+
+    auto pose = band().played(85.04, how);
+    const auto& key = *band().keyboard.findKey(78);
+    check(contactOf(pose, Side::Right, Finger::Little).y < key.fingertip.y - 0.002f);
+
+    auto strikes = strikesOf(band().keyboard, how, 80.0, 90.0);
+    check(strikes.size() == 1);
+    check(strikes[0].note == 78 && strikes[0].finger == Finger::Little);
+    check(strikes[0].time == 84.96 && strikes[0].release == 85.04);
+};
+
+auto keysTracedPresses = test("KeysPerformance/tracedPressesMoveTheirKeysOnTime") = []
+{
+    auto how = tracedPressing();
+    using Notes = std::vector<int>;
+
+    check(keysDown(34.42, how) == Notes {47, 48, 62});
+    check(keysDown(34.50, how) == Notes {62});
+    check(keysDown(34.75, how) == Notes {45});
+    check(keysDown(35.01, how).empty());
+    check(keysDown(35.20, how) == Notes {45});
+    check(keysDown(35.32, how) == Notes {45, 62});
+    check(keysDown(35.40, how).empty());
+    check(keysDown(35.46, how) == Notes {41, 43});
+    check(keysDown(35.80, how) == Notes {43, 60});
+};
+
+auto keysTracedPressReach = test("KeysPerformance/tracedPressesReachTheirKeysWithoutJumps") = []
+{
+    auto how = tracedPressing();
+    auto across = 0.f;
+    auto over = -1.f;
+
+    for (auto side: sides)
+        for (const auto& hand: side == Side::Left ? how.leftTrace : how.rightTrace)
+        {
+            auto pose = band().played(hand.time, how);
+
+            for (auto finger: digits)
+            {
+                const auto& traced = hand.fingers[static_cast<std::size_t>(finger)];
+                const auto& key = *band().keyboard.findKey(traced.note);
+                auto contact = contactOf(pose, side, finger);
+                auto miss = std::abs(contact.x - (key.fingertip.x - 0.001f * traced.aside));
+
+                if (traced.touch != KeyTouch::Pressed)
+                    continue;
+
+                across = std::max(across, miss);
+                over = std::max(over, contact.y - key.fingertip.y);            }
+        }
+
+    constexpr auto step = 1.0 / 200.0;
+    auto largest = Largest {};
+    auto farthest = 0.f;
+    auto before = band().played(34.4, how);
+
+    for (auto time = 34.4 + step; time < 36.04; time += step)
+    {
+        auto now = band().played(time, how);
+        compare(before, now, time, largest);
+
+        for (auto side: sides)
+            for (auto finger: digits)
+                farthest = std::max(farthest,
+                                    length(contactOf(now, side, finger)
+                                           - contactOf(before, side, finger)));
+        before = now;
+    }
+
+    std::printf("MEASURE presses: %.1f mm across, %.1f over; in 5 ms at most %.1f mm, "
+                "body %.1f, finger %.1f degrees at %.3f s\n",
+                1000.f * across,
+                1000.f * over,
+                1000.f * farthest,
+                largest.body,
+                largest.finger,
+                largest.fingerWhen);
+    check(across < 0.004f);
+    check(over < 0.f);
+
+    // The left hand hops three white keys in a tenth of a second.
+    // Long fingers bend quickly when they stop being straight: less than half of
+    // what movesWithoutJumps allows one in a frame.
+    check(farthest < 0.009f);
+    check(largest.body < 5.f);
+    check(largest.finger < 27.f);
+};
+
+auto keyframesSmooth =test("KeysPerformance/keyframesAreMetAndNotOvershot") = []
+{
+    struct Frame
+    {
+        double time;
+        float value;
+    };
+
+    auto frames = std::vector<Frame> {{1.0, 0.f}, {1.1, 5.f}, {1.5, 6.f}, {1.6, 6.f}, {2.0, 2.f}};
+    auto valueAt = [&](double time)
+    { return valueBetween(frames, time, [](const Frame& frame) { return frame.value; }); };
+
+    for (const auto& frame: frames)
+        check(std::abs(valueAt(frame.time) - frame.value) < 1e-5f);
+
+    check(valueAt(0.0) == 0.f && valueAt(3.0) == 2.f);
+
+    for (auto time = 1.0; time < 1.5; time += 0.01)
+        check(valueAt(time + 0.01) >= valueAt(time) - 1e-5f && valueAt(time) < 6.0001f);
+
+    check(std::abs(valueAt(1.55) - 6.f) < 1e-5f);
 };

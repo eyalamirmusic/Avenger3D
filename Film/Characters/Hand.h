@@ -30,6 +30,13 @@ struct HandOptions
 
     // How far the nails stand out over the fingertips, in metres.
     float nailLength = 0.0005f;
+
+    // How much bone and sinew shows: knuckles, tendons, and fingers that are
+    // leaner between their joints. 0 is a child's hand, 1 a thin man's.
+    float boniness = 0.5f;
+
+    // How far the veins on the back stand out and show their blue, 0 to 1.
+    float veins = 0.4f;
 };
 
 struct HandParts

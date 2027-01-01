@@ -72,8 +72,8 @@ auto everyoneHasAHead = test("Heads/castBuildsUnderBudget") = []
     }
 };
 
-// In profile his eyes and glasses show under the fringe. Single stray hairs may
-// hang lower.
+// His eyes and glasses show under the fringe. Beside them it may hang lower, and
+// so may single stray hairs.
 auto fringeIsHigh = test("Heads/singersFringeStaysOffHisEyes") = []
 {
     auto builder = StageBuilder {};
@@ -83,11 +83,62 @@ auto fringeIsHigh = test("Heads/singersFringeStaysOffHisEyes") = []
     for (const auto& mesh: builder.getModel().meshes)
         if (mesh.name == "HairLocks")
             for (const auto& vertex: mesh.primitives[0].vertices)
-                if (vertex.position.z > 0.05f)
+                if (vertex.position.z > 0.05f && std::abs(vertex.position.x) < 0.048f)
                     lowest = std::min(lowest, vertex.position.y);
 
+    std::printf("Vocalist: fringe down to %f\n", static_cast<double>(lowest));
     check(lowest > 0.08f);
     check(lowest < 0.13f);
+};
+
+// As in the footage: wide and shallow, thin, and all but touching his brows,
+// without going into them.
+auto fineGlasses = test("Heads/singersGlassesSitCloseToHisFace") = []
+{
+    auto builder = StageBuilder {};
+    auto options = castHead(CastMember::Vocalist);
+    addHead(builder, options);
+    auto surface = HeadSurface {options.shape, options.age};
+    auto rims = 0;
+
+    for (const auto& mesh: builder.getModel().meshes)
+        if (mesh.name == "EyewearRim")
+        {
+            ++rims;
+            auto low = Vec3 {1.f, 1.f, 1.f};
+            auto high = Vec3 {-1.f, -1.f, -1.f};
+            auto nearest = 1.f;
+            const auto& vertices = mesh.primitives[0].vertices;
+
+            for (const auto& vertex: vertices)
+            {
+                const auto& place = vertex.position;
+                low = {std::min(low.x, place.x), std::min(low.y, place.y), 0.f};
+                high = {std::max(high.x, place.x), std::max(high.y, place.y), 0.f};
+            }
+
+            // Spots of a sculpted face are not where their numbers say.
+            for (auto x = low.x; x < high.x; x += 0.0015f)
+                for (auto y = 0.045f; y < 0.088f; y += 0.0015f)
+                {
+                    auto skin = surface.point(surface.spotAt(x, y));
+
+                    for (const auto& vertex: vertices)
+                        if (std::hypot(vertex.position.x - skin.x, vertex.position.y - skin.y)
+                            < 0.001f)
+                            nearest = std::min(nearest, vertex.position.z - skin.z);
+                }
+
+            std::printf("Singer's lens: %.1f x %.1f mm, %.2f mm from the skin\n",
+                        1000. * static_cast<double>(high.x - low.x),
+                        1000. * static_cast<double>(high.y - low.y),
+                        1000. * static_cast<double>(nearest));
+            check(high.x - low.x > 0.048f && high.x - low.x < 0.054f);
+            check(high.y - low.y > 0.024f && high.y - low.y < 0.029f);
+            check(nearest > 0.f && nearest < 0.004f);
+        }
+
+    check(rims == 2);
 };
 
 // The second man's hair is thrown back: nothing down to his brows, and long to
@@ -234,6 +285,49 @@ auto cornersClosed = test("Heads/lipsMeetAtTheCornersInEveryShape") = []
             }
 };
 
+// The singer's own nose and mouth are held to the same: no cracks, no holes.
+auto singerHoldsTogether = test("Heads/singersNoseAndMouthStayClosed") = []
+{
+    auto surface = HeadSurface {castHead(CastMember::Vocalist).shape};
+
+    for (auto side: {-1.f, 1.f})
+        for (const auto& face: targetShapes(FaceRegion::Lower, true))
+        {
+            // His cage is one mesh there, and is asked a little above and below
+            // the line: right in the corner that is on two lips already.
+            auto x = side * (surface.mouthHalfWidth() + 0.001f);
+            auto upper = surface.spotAt(x, HeadSurface::mouthLine);
+            auto lower = upper;
+            lower.isUpper = false;
+
+            // The skin stretches tenfold between the two as the jaw drops.
+            auto apart = length(surface.point(upper, face) - surface.point(lower, face));
+            check(apart < 0.0005f);
+        }
+
+    for (auto x = -0.06f; x <= 0.06f; x += 0.005f)
+        for (const auto& face: {FaceShape {.jaw = 1.f},
+                                FaceShape {.wide = 1.f},
+                                FaceShape {.round = 1.f},
+                                FaceShape {.drop = 1.f}})
+        {
+            auto spot = surface.spotAt(x, HeadSurface::faceSplit);
+            check(isClose(surface.point(spot, face), surface.point(spot)));
+        }
+};
+
+auto teethShow = test("Heads/upperTeethBaresTheTeethAsTheJawDrops") = []
+{
+    auto rise = [](float upperTeeth)
+    {
+        auto surface = HeadSurface {HeadShape {.upperTeeth = upperTeeth}};
+        auto spot = surface.spotAt(0.f, HeadSurface::mouthLine);
+        return surface.point(spot, {.jaw = 0.7f}).y - surface.point(spot).y;
+    };
+    check(rise(1.f) > 0.005f);
+    check(rise(1.f) > rise(0.f) + 0.003f);
+};
+
 auto lidsCover =test("Heads/lidsStayOutsideTheEyeball") = []
 {
     auto surface = HeadSurface {HeadShape {}};
@@ -247,6 +341,45 @@ auto lidsCover =test("Heads/lidsStayOutsideTheEyeball") = []
                 auto far = length(surface.point(spot, {.blink = blink}) - centre);
                 check(far > surface.eyeRadius());
             }
+};
+
+// The fold above the upper lid is cut into it. The white behind it is sunk by
+// 0.8 mm there (Eye.cpp), so the fold may just touch the eye's full radius.
+auto creaseIsShallow = test("Heads/lidCreaseStaysOutsideTheEyeball") = []
+{
+    for (auto member: {CastMember::Vocalist, CastMember::Keys, CastMember::Jordan})
+    {
+        auto surface = HeadSurface {castHead(member).shape};
+        auto centre = surface.eyeCentre(0);
+        auto nearest = 1.f;
+
+        for (auto blink: {0.f, 0.5f, 1.f})
+            for (auto x = -0.006f; x <= 0.006f; x += 0.001f)
+                for (auto y = 0.0005f; y <= 0.0100f; y += 0.0005f)
+                {
+                    auto spot = surface.spotAt(centre.x + x, HeadSurface::eyeLine + y);
+                    auto far = length(surface.point(spot, {.blink = blink}) - centre);
+                    nearest = std::min(nearest, far - surface.eyeRadius());
+                }
+
+        std::printf("lid %f outside the eye\n", static_cast<double>(nearest));
+        check(nearest > -0.0002f);
+    }
+};
+
+// A shout has the brows down over open eyes; half-shut lids look sleepy.
+auto shoutGlares = test("Heads/strongExpressionsKeepTheEyesOpen") = []
+{
+    for (auto name: {Expression::Scream,
+                     Expression::Snarl,
+                     Expression::Concentration,
+                     Expression::Stare,
+                     Expression::Strain})
+    {
+        auto face = expression(name);
+        check(face.lids[0] < 0.3f && face.lids[1] < 0.3f);
+        check(face.brows[0] < 0.f && face.brows[1] < 0.f);
+    }
 };
 
 auto posesBlend = test("Heads/posesBlendAndApply") = []
@@ -267,7 +400,14 @@ auto posesBlend = test("Heads/posesBlendAndApply") = []
     check(weights[7] == 0.f);
 
     applyFacePose(pose, parts, added({.jawOpen = 0.5f}, expression(Expression::Strain)));
-    check(weights[1] == 0.5f && weights[7] == 1.f);
+    check(weights[1] == 0.5f);
+
+    // His lower face is sculpted: part of a smile and a wide mouth instead.
+    check(weights[7] == 0.f && weights[2] > 0.3f && weights[4] > 0.25f);
+    applyFacePose(pose, parts, {.teethBared = 0.8f});
+    check(weights[7] == 0.8f && weights[2] == 0.f);
+
+    applyFacePose(pose, parts, expression(Expression::Strain));
     check(pose.getPose().weights[parts.upperFace[0][0].index][7] == 1.f);
 };
 

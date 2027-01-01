@@ -59,12 +59,12 @@ void blocking(double filmTime, StagePose& pose)
 
     auto how = Performance::Singing {.mouth = singer.mouth, .mouthFreedom = 0.005f};
     how.movement = 0.5f;
-    how.manner.look = lens().pixel(560.f, 520.f, 0.2f);
-    how.manner.eyesShut = 0.45f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    how.manner.look = lens().eye + right * 0.12f;
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.least = 0.22f, .round = 0.25f, .wide = 0.f, .lips = 0.4f});
+    showSinger(pose, room, sung);
 }
 
 Look look()

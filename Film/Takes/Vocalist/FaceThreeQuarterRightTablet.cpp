@@ -93,10 +93,20 @@ void blocking(double filmTime, StagePose& pose)
     how.movement = 0.6f;
     how.manner.frown = 0.4f;
     how.manner.look = view().eye + view().right * 0.34f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Shot 032 begins through his teeth; in 034 he looks down, in 036 he is nearly
+    // silent.
+    MouthFit::fit(
+        sung.face,
+        filmTime,
+        {.lids = 0.12f, .brows = -0.1f},
+        {{.from = 40.3, .to = 40.65, .mouth = MouthFit::bared(0.6f)},
+         {.from = 42.3, .to = 42.7, .mouth = {.jawOpen = 0.05f}, .lids = 0.4f},
+         {.from = 44.1,
+          .to = 44.45,
+          .mouth = {.jawOpen = 0.1f, .mouthRound = 0.15f, .lowerLipDrop = 0.1f}}});
+    showSinger(pose, room, sung);
 }
 
 Look look()

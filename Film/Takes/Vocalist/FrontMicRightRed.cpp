@@ -56,10 +56,13 @@ void blocking(double filmTime, StagePose& pose)
     auto how = Performance::Singing {.mouth = singer.mouth, .mouthFreedom = 0.005f};
     how.movement = 0.5f;
     how.manner.look = lens().eye;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // His lips forward and slack, no teeth.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.open = 0.6f, .least = 0.55f, .round = 1.f, .wide = 0.f, .lips = 0.f});
+    showSinger(pose, room, sung);
 }
 } // namespace
 

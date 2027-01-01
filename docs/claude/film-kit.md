@@ -216,5 +216,7 @@ shows `.window`. `Reaimed` turns the camera instead: no waste, but the perspecti
   `Film/Characters/ShoulderCloth.cpp`, which keeps a small skin out of traced light.
 - Traced light averages 32 frames, so traced shadows trail behind movement. The default takes
   shadows from shadow maps and traces the rest. Set `tracedShadows` only where nothing moves.
+- A spot's `size` softens only traced shadows. With shadow maps the library's search for blockers
+  leaves whole texels lit, so `TakeRenderer` sets it to 0 there and filters the map more widely.
 - Few lights get a shadow: a spot as the key, `castsShadows = false` on fills.
 - Asset file names must be unique across `Assets/`: they are bundled without folders.

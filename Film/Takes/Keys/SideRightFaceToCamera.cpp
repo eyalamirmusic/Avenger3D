@@ -1,6 +1,7 @@
 #include "Film/Performance/Keys.h"
 #include "Film/Stages/ControlRoomCast.h"
 #include "Film/Takes/Keys/KeyboardShot.h"
+#include "Film/Takes/Keys/SideRightFaceToCameraTrace.h"
 
 // Shots 025 and 035, the second turned a quarter by the timeline: from the
 // treble end along the keyboard. The piano faces the camera behind the bass
@@ -11,12 +12,14 @@ namespace
 {
 using namespace Performance;
 
+// Measured against the black keys by their names, not by the keyboard's bass end,
+// which is one white key further out than the real one's.
 constexpr auto shot = KeyboardShot {.place = KeyboardPlace::Sofa,
-                                    .keyTopHeight = seatedKeyHeight,
-                                    .moved = {-0.068f, 0.f, 0.263f},
-                                    .turned = 20.f,
-                                    .eye = {1.368f, 0.827f, 0.182f},
-                                    .target = {-0.091f, 0.262f, 0.272f},
+                                    .keyTopHeight = seatedKeyHeight + 0.056f,
+                                    .moved = {-0.084f, 0.f, 0.353f},
+                                    .turned = 19.5f,
+                                    .eye = {1.278f, 0.771f, 0.168f},
+                                    .target = {-0.18f, 0.206f, 0.27f},
                                     .roll = 2.8f,
                                     .fieldOfView = 20.2f};
 
@@ -41,17 +44,35 @@ KeysPlaying playing()
             .faceAmount = 0.6f};
 }
 
+KeysPlaying tracedPlaying()
+{
+    auto how = playing();
+    how.leftTrace = SideRightFaceToCameraTrace::left();
+    how.rightTrace = SideRightFaceToCameraTrace::right();
+    return how;
+}
+
+// With room for what is played before a shot to settle its hair and trails. No
+// shot shows this take on both sides of either end.
+bool isTraced(double filmTime)
+{
+    return filmTime > SideRightFaceToCameraTrace::begins - 1.0
+           && filmTime < SideRightFaceToCameraTrace::ends + 1.0;
+}
+
 void blocking(double filmTime, StagePose& pose)
 {
     const auto& stage = controlRoomStage();
     useLights(pose, stage, ControlRoomLights::Pool);
     shot.placeInstrument(pose);
 
-    static const auto how = playing();
+    static const auto usual = playing();
+    static const auto traced = tracedPlaying();
+    const auto& how = isTraced(filmTime) ? traced : usual;
     auto keyboard = shot.keyboard();
     keyboard.translation.y += shot.keyTopHeight - stage.keyboard.keyTopHeight;
     const auto& player = stage.performers.keys;
-    auto base = atKeyboard(pose, stage, {.distance = 0.64f, .towardsBass = 0.18f, .lean = 6.f});
+    auto base = atKeyboard(pose, stage, {.distance = 0.64f, .towardsBass = 0.27f, .lean = 6.f});
     applyFigurePose(
         pose, player, playKeys(player, stage.keyboard, keyboard, base, filmTime, how, pose));
 }

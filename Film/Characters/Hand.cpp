@@ -1,11 +1,13 @@
 #include "Film/Characters/Hand.h"
 
+#include "Film/Characters/HandDetail.h"
 #include "Film/Characters/Lighten.h"
 #include "Film/Kit/Shapes/Shapes.h"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <map>
 
 namespace Avenger::Characters
 {
@@ -50,22 +52,34 @@ public:
     HandParts build(NodeHandle wrist)
     {
         auto skinSettings = Materials::SkinSettings {
-            .tone = options.tone, .variation = 0.6f, .shine = 0.3f};
-        skin = builder.material(Materials::skin(builder, skinSettings));
-        nail = builder.material("Nail", nailColour(), 0.27f);
+            .tone = options.tone, .variation = 0.6f, .shine = 0.3f, .grazing = 0.25f};
+        skin = builder.material(
+            handSkin(builder,
+                     skinSettings,
+                     {.boniness = options.boniness, .veins = options.veins}));
+        nail = builder.material("Nail", nailColour(), 0.24f);
 
         auto rest = handRotations(options.side, relaxedHand());
         auto result = HandParts {};
         result.skeleton = skeleton;
-        result.root = add("Palm", [&] { return palm(); }, skin, {}, rest.wrist, wrist);
+        result.root = add("Palm",
+                          [&] { return charted(palm(), palmChart); },
+                          skin,
+                          {},
+                          rest.wrist,
+                          wrist);
         result.palmEdge = add("PalmEdge",
-                              [&] { return palmEdge(); },
+                              [&]
+                              {
+                                  return charted(
+                                      palmEdge(), palmChart, skeleton.cupOrigin);
+                              },
                               skin,
                               skeleton.cupOrigin,
                               rest.cup,
                               result.root);
         result.thumbWeb = add("ThumbWeb",
-                              [&] { return thumbWeb(); },
+                              [&] { return charted(thumbWeb(), webChart); },
                               skin,
                               skeleton.digits[0].origin,
                               rest.web,
@@ -90,22 +104,34 @@ private:
         auto origin = isOnEdge ? digit.origin - skeleton.cupOrigin : digit.origin;
         auto& nodes = result.fingers[number];
 
-        auto firstMesh = [&] { return isThumb ? thumbBall(digit) : firstPart(digit); };
+        auto firstMesh = [&]
+        {
+            return charted(isThumb ? thumbBall(digit) : firstPart(digit),
+                           handChart(number, 0));
+        };
         nodes[0] = add(name + "1", firstMesh, skin, origin, rest[0], parent);
         nodes[1] = add(name + "2",
-                       [&] { return middlePart(digit, isThumb); },
+                       [&]
+                       {
+                           return charted(middlePart(digit, isThumb),
+                                          handChart(number, 1));
+                       },
                        skin,
                        {0.f, 0.f, digit.lengths[0]},
                        rest[1],
                        nodes[0]);
         nodes[2] = add(name + "3",
-                       [&] { return lastPart(digit, isThumb); },
+                       [&]
+                       {
+                           return charted(lastPart(digit, isThumb),
+                                          handChart(number, 2));
+                       },
                        skin,
                        {0.f, 0.f, digit.lengths[1]},
                        rest[2],
                        nodes[1]);
         add(name + "Nail",
-            [&] { return nailPlate(digit, isThumb); },
+            [&] { return lightenedNail(nailPlate(digit, isThumb)); },
             nail,
             {},
             {},
@@ -125,6 +151,8 @@ private:
         auto key = name + "/" + std::to_string(options.size) + "/"
                    + std::to_string(options.thickness) + "/"
                    + std::to_string(options.nailLength) + "/"
+                   + std::to_string(options.boniness) + "/"
+                   + std::to_string(options.veins) + "/"
                    + std::to_string(dot(options.tone, {1.f, 100.f, 10000.f}));
         auto placement = at(isLeft ? mirroredPlace(position) : position, rotation);
         const auto& meshes = builder.getModel().meshes;
@@ -133,10 +161,7 @@ private:
             if (meshes[i].name == key)
                 return builder.add(name, MeshHandle {i}, placement, parent);
 
-        // Nails catch the light, and have fine lines.
-        auto isNail = material.index == nail.index;
-        auto mesh =
-            lightened(make(), isNail ? 0.4f : 0.24f, (isNail ? 0.0001f : 0.0002f) * unit);
+        auto mesh = make();
 
         if (isLeft)
             mesh = mirrored(std::move(mesh), Axis::X);
@@ -145,6 +170,95 @@ private:
                            builder.mesh(key, std::move(mesh), material),
                            placement,
                            parent);
+    }
+
+    // Nails catch the light, and have fine lines.
+    Primitive lightenedNail(Primitive mesh) const
+    {
+        return lightened(std::move(mesh), 0.4f, 0.0001f * unit);
+    }
+
+    // Thins a piece of skin, then lays the hand's pictures on it. `offset` is
+    // where its own space lies in the chart's.
+    Primitive charted(Primitive mesh, int chart, const Vec3& offset = {}) const
+    {
+        auto light = lightened(seamless(std::move(mesh)), 0.24f, 0.0002f * unit);
+        auto girth = chart < palmChart ? unit * options.thickness : unit;
+        return withHandUvs(std::move(light),
+                           chart,
+                           [=, unit = unit](const Vec3& point)
+                           {
+                               auto place = point + offset;
+                               return Vec3 {
+                                   place.x / girth, place.y / girth, place.z / unit};
+                           });
+    }
+
+    // Without the texture seams that a blend comes with, which would keep the
+    // mesh from being thinned there.
+    static Primitive seamless(Primitive mesh)
+    {
+        using Key = std::array<float, 6>;
+        auto known = std::map<Key, int> {};
+        auto old = mesh.vertices;
+        mesh.vertices.clear();
+
+        for (auto& index: mesh.indices)
+        {
+            auto vertex = old[static_cast<int>(index)];
+            vertex.uv0 = {};
+            vertex.tangent = {1.f, 0.f, 0.f, 1.f};
+            const auto& p = vertex.position;
+            const auto& n = vertex.normal;
+            auto [found, isNew] = known.try_emplace(Key {p.x, p.y, p.z, n.x, n.y, n.z},
+                                                    mesh.vertices.size());
+
+            if (isNew)
+                mesh.vertices.add(vertex);
+
+            index = static_cast<std::remove_cvref_t<decltype(index)>>(found->second);
+        }
+
+        return mesh;
+    }
+
+    // Leaner between the joints and wider at them, with flatter sides. The
+    // widths at a joint are the same on both parts that meet there.
+    Primitive lean(Primitive mesh,
+                   float length,
+                   float startRadius,
+                   float endRadius,
+                   bool startsAtJoint,
+                   bool endsAtJoint) const
+    {
+        auto bony = options.boniness;
+        auto shape = [=](const Vec3& point)
+        {
+            auto share = std::clamp(point.z / length, 0.f, 1.f);
+            auto shaft = std::sin(3.14159265f * share);
+            shaft *= shaft;
+            auto wide = 0.f;
+
+            if (startsAtJoint)
+                wide += bell(point.z, 0.f, 0.75f * startRadius);
+
+            if (endsAtJoint)
+                wide += bell(point.z, length, 0.75f * endRadius);
+
+            auto radius = std::sqrt(point.x * point.x + point.y * point.y) + 1e-6f;
+            auto c = point.y / radius;
+            auto s = point.x / radius;
+
+            // Pushes the edges between the sides and the back out, and the
+            // middle of the sides in.
+            auto box = 0.045f * bony * shaft * (4.f * c * c * s * s - 0.5f);
+            auto across = 1.f - 0.16f * bony * shaft + 0.055f * bony * wide + box;
+            auto back = 1.f - 0.14f * bony * shaft + 0.03f * bony * wide + box;
+            auto front = 1.f - 0.05f * bony * shaft + box;
+            auto high = front + (back - front) * smooth(-0.3f, 0.3f, c);
+            return Vec3 {point.x * across, point.y * high, point.z};
+        };
+        return deformed(std::move(mesh), shape);
     }
 
     Vec3 nailColour() const
@@ -228,7 +342,47 @@ private:
         parts.add(ball(sized(-0.001f, -0.0275f, 0.057f), sized(0.013f, 0.011f, 0.021f))
                       .soft(0.012f * unit)
                       .carved());
+
+        // The heads of the bones, which stay behind when the fingers bend.
+        if (options.boniness > 0.f)
+            for (size_t i = 1; i < skeleton.digits.size(); ++i)
+            {
+                auto bony = options.boniness;
+                auto radius = 0.95f * skeleton.digits[i].radii[0] / options.thickness;
+                auto centre = skeleton.digits[i].origin
+                              + sized(0.f, 0.0010f + 0.0015f * bony, -0.0050f);
+                parts.add(ball(centre,
+                               Vec3 {0.8f, 1.f, 1.15f} * radius)
+                              .soft(0.007f * unit));
+            }
+
         return parts;
+    }
+
+    // The dips between the bones in the back of the hand, deepest just behind
+    // the knuckles.
+    Primitive dipped(Primitive mesh) const
+    {
+        auto dip = [this](const Vec3& point)
+        {
+            auto depth = 0.f;
+
+            for (size_t i = 1; i + 1 < skeleton.digits.size(); ++i)
+            {
+                auto front = (skeleton.digits[i].origin + skeleton.digits[i + 1].origin)
+                             * 0.5f;
+                auto back = sized(0.004f - 0.0045f * static_cast<float>(i), 0.f, 0.02f);
+                auto share = (point.z - back.z) / (front.z - back.z);
+                auto x = back.x + (front.x - back.x) * share;
+                auto shown = smooth(0.25f, 0.95f, share);
+                depth += shown * bell(point.x, x, 0.0052f * unit);
+            }
+
+            auto onBack = smooth(0.f, 0.008f * unit, point.y);
+            return point
+                   - Vec3 {0.f, 0.0022f * unit * options.boniness * depth * onBack, 0.f};
+        };
+        return deformed(std::move(mesh), dip);
     }
 
     // Everything beyond a plane across the palm, to be cut away.
@@ -251,7 +405,7 @@ private:
         parts.add(
             bone({-0.003f, -0.001f, 0.02f}, {-0.0095f, -0.003f, 0.075f}, 0.01f, 0.0075f)
                 .soft(0.001f * unit));
-        return colouredPalm(shadedAsOne(melted(parts, 0.0021f)), {});
+        return colouredPalm(dipped(shadedAsOne(melted(parts, 0.0021f))), {});
     }
 
     // Where the palm is cut in two the edges are rounded, and would catch the
@@ -301,36 +455,106 @@ private:
                         0.002f * unit)
                       .soft(0.004f * unit)
                       .carved());
-        return colouredPalm(Shapes::transformed(shadedAsOne(melted(parts, 0.0021f)),
-                                                at(skeleton.cupOrigin * -1.f)),
-                            skeleton.cupOrigin);
+        return colouredPalm(
+            Shapes::transformed(dipped(shadedAsOne(melted(parts, 0.0021f))),
+                                at(skeleton.cupOrigin * -1.f)),
+            skeleton.cupOrigin);
     }
 
     Primitive colouredPalm(Primitive mesh, const Vec3& offset) const
     {
-        return coloured(
-            std::move(mesh),
-            [&, offset](const Vec3& local, const Vec3& normal)
+        return coloured(std::move(mesh),
+                        [&, offset](const Vec3& local, const Vec3& normal)
+                        { return palmColour(local + offset, normal); });
+    }
+
+    Vec3 palmColour(const Vec3& point, const Vec3& normal) const
+    {
+        auto redness = 0.f;
+
+        for (size_t i = 1; i < skeleton.digits.size(); ++i)
+        {
+            auto away = point - skeleton.digits[i].origin;
+            away.y = 0.f;
+            redness += 0.5f * smooth(0.f, 0.8f, normal.y)
+                       * bell(EACPModels::length(away), 0.f, 0.009f * unit);
+        }
+
+        // The inside of a hand is rosier and paler.
+        // Not so at the wrist, where it meets the forearm.
+        auto inside =
+            smooth(0.1f, -0.7f, normal.y) * smooth(0.f, 0.03f, point.z / unit);
+        auto heel = inside * smooth(0.06f, 0.035f, point.z / unit);
+        return tinted(redness + 0.35f * inside + 0.35f * heel, 1.f + 0.12f * inside);
+    }
+
+    // Turns the normals at a finger's root to those of the palm where it comes
+    // out of it, so the light does not jump there. Curling turns the finger about
+    // its sides, so on them this holds in every pose.
+    Primitive shadedFromPalm(Primitive mesh, const Digit& digit) const
+    {
+        const auto palm = dipped(melted(wholePalm(), 0.0021f));
+        auto candidates = Vector<const EACPModels::Vertex*> {};
+
+        for (const auto& vertex: palm.vertices)
+            if (EACPModels::length(vertex.position - digit.origin)
+                < 2.6f * digit.radii[0])
+                candidates.add(&vertex);
+
+        auto isDone = [&](const Vec3& point) { return point.z > 1.6f * digit.radii[0]; };
+
+        for (auto& vertex: mesh.vertices)
+        {
+            if (isDone(vertex.position))
+                continue;
+
+            auto point = digit.origin + vertex.position;
+            auto normal = Vec3 {};
+            auto place = Vec3 {};
+            auto total = 0.f;
+
+            for (const auto* candidate: candidates)
             {
-                auto point = local + offset;
-                auto redness = 0.f;
+                auto away = EACPModels::length(candidate->position - point);
 
-                for (size_t i = 1; i < skeleton.digits.size(); ++i)
-                {
-                    auto away = point - skeleton.digits[i].origin;
-                    away.y = 0.f;
-                    redness += 0.65f * smooth(0.f, 0.8f, normal.y)
-                               * bell(EACPModels::length(away), 0.f, 0.009f * unit);
-                }
+                if (away > 0.006f * unit)
+                    continue;
 
-                // The inside of a hand is rosier and paler.
-                // Not so at the wrist, where it meets the forearm.
-                auto inside =
-                    smooth(0.1f, -0.7f, normal.y) * smooth(0.f, 0.03f, point.z / unit);
-                auto heel = inside * smooth(0.06f, 0.035f, point.z / unit);
-                return tinted(redness + 0.35f * inside + 0.35f * heel,
-                              1.f + 0.12f * inside);
-            });
+                auto share = bell(away, 0.f, 0.0018f * unit) + 1e-6f;
+                normal = normal + candidate->normal * share;
+                place = place + candidate->position * share;
+                total += share;
+            }
+
+            if (total <= 0.f || EACPModels::length(normal) < 0.1f * total)
+                continue;
+
+            normal = normalize(normal);
+            auto height = std::abs(dot(point - place / total, normal));
+            auto share = smooth(0.0045f * unit, 0.0005f * unit, height)
+                         * smooth(1.6f, 1.1f, vertex.position.z / digit.radii[0])
+                         * smooth(0.f, 0.6f, dot(normal, vertex.normal));
+            vertex.normal = normalize(vertex.normal * (1.f - share) + normal * share);
+        }
+
+        return mesh;
+    }
+
+    // A finger's first part leaves the palm in the palm's own colour, or the
+    // line where they meet would show.
+    Primitive colouredFromPalm(Primitive mesh, const Digit& digit) const
+    {
+        for (auto& vertex: mesh.vertices)
+        {
+            auto from = palmColour(digit.origin + vertex.position, vertex.normal);
+            auto share = smooth(0.6f, 1.9f, vertex.position.z / digit.radii[0]);
+            auto& colour = vertex.colour;
+            colour.x = std::lerp(from.x, colour.x, share);
+            colour.y = std::lerp(from.y, colour.y, share);
+            colour.z = std::lerp(from.z, colour.z, share);
+        }
+
+        return mesh;
     }
 
     // Skin that is stretched between the thumb and the index finger's bone,
@@ -356,7 +580,17 @@ private:
                        sized(0.0143f, 0.0125f, 0.024f))
                       .soft(0.01f * unit));
         parts.add(joint(end, r[1]));
-        return colouredFinger(melted(parts, 0.0019f), digit.lengths[0], r[1], 0.4f);
+        auto widened = [&](const Vec3& point)
+        {
+            auto wide = bell(point.z, end.z, 0.75f * r[1]) * options.boniness;
+            return Vec3 {point.x * (1.f + 0.055f * wide),
+                         point.y * (point.y > 0.f ? 1.f + 0.03f * wide : 1.f),
+                         point.z};
+        };
+        return colouredFinger(deformed(melted(parts, 0.0019f), widened),
+                              digit.lengths[0],
+                              r[1],
+                              0.5f);
     }
 
     Primitive firstPart(const Digit& digit) const
@@ -367,12 +601,21 @@ private:
         auto parts = Parts {};
         parts.add(limb({}, end, 0.99f * r[0], jointWaist * r[1]));
 
+        // As high as the bone's head in the palm, so that the finger runs out
+        // of the knuckle without a step.
+        parts.add(ball({0.f, 0.0022f * unit * options.boniness, 0.001f * unit},
+                       Vec3 {0.82f, 0.97f, 1.1f} * r[0])
+                      .soft(0.004f * unit));
+
         // Slim behind the middle joint, full underneath.
         parts.add(ball({0.f, -0.13f * r[0], 0.47f * length},
                        {0.96f * r[0], 0.93f * r[0], 0.42f * length})
                       .soft(0.005f * unit));
         parts.add(joint(end, r[1]));
-        return colouredFinger(melted(parts, 0.0015f), length, r[1], 0.65f);
+        auto shaped = lean(melted(parts, 0.0015f), length, r[0], r[1], false, true);
+        auto coloured = colouredFromPalm(
+            colouredFinger(std::move(shaped), length, r[1], 0.5f), digit);
+        return shadedFromPalm(std::move(coloured), digit);
     }
 
     // Both parts that meet at a joint end in this ball, which looks the same
@@ -400,7 +643,10 @@ private:
                       .soft(0.004f * unit));
         parts.add(joint({}, inner * r[1]));
         parts.add(joint(end, r[2]));
-        return colouredFinger(melted(parts, 0.0014f), length, r[2], 0.45f);
+        return colouredFinger(lean(melted(parts, 0.0014f), length, r[1], r[2], true, true),
+                              length,
+                              r[2],
+                              0.4f);
     }
 
     // The nail's middle line over the bone, from its root to its free edge.
@@ -427,9 +673,10 @@ private:
         const auto& r = digit.radii;
         auto length = digit.lengths[2];
         auto bed = NailBed {};
-        bed.root = (isThumb ? 0.37f : 0.41f) * length;
-        bed.edge = length - 0.4f * r[3];
-        bed.halfWidth = (isThumb ? 0.86f : 0.8f) * r[3];
+        auto outline = nailOutline(digit, isThumb);
+        bed.root = outline.root;
+        bed.edge = outline.edge;
+        bed.halfWidth = outline.halfWidth;
         bed.radius = (isThumb ? 1.08f : 1.02f) * r[3];
         bed.slope = (jointWaist * r[2] - r[3]) / (length - r[3]);
         bed.height = jointWaist * r[2] - bed.slope * bed.root + 0.0005f * unit;
@@ -447,7 +694,17 @@ private:
                        {(isThumb ? 1.16f : 1.09f) * r[3], r[3], 0.36f * length})
                       .soft(0.0025f * unit));
         parts.add(joint({}, inner * r[2]));
-        return colouredFinger(melted(parts, 0.00105f), length, r[3], 0.6f);
+
+        // Only its joint: the pad and the nail stay where the fingertip is.
+        auto widened = [&](const Vec3& point)
+        {
+            auto wide = bell(point.z, 0.f, 0.75f * r[2]) * options.boniness;
+            return Vec3 {point.x * (1.f + 0.055f * wide),
+                         point.y * (point.y > 0.f ? 1.f + 0.03f * wide : 1.f),
+                         point.z};
+        };
+        return colouredFinger(
+            deformed(melted(parts, 0.00105f), widened), length, r[3], 0.6f);
     }
 
     Primitive nailPlate(const Digit& digit, bool isThumb) const

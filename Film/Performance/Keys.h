@@ -2,6 +2,7 @@
 
 #include "Film/Audio/SongMap.h"
 #include "Film/Characters/Figure.h"
+#include "Film/Performance/TracedKeys.h"
 #include "Film/Props/Keyboards.h"
 
 #include <optional>
@@ -79,6 +80,9 @@ enum class HandAction
 
     Lap,
 
+    // A loose fist over the lap, just off the front of the keys.
+    OverLap,
+
     // On the control with this name, turning or pushing it.
     Control
 };
@@ -135,6 +139,11 @@ struct KeysPlaying
     HandPart left {.keys = {14.f, 20.f}};
     HandPart right {.keys = {24.f, 31.f}};
     std::vector<KeysPassage> passages;
+
+    // A hand that has one follows it instead of its part and passages, and plays
+    // nothing of its own. Hand moments still take it away.
+    KeysTrace leftTrace, rightTrace;
+
     std::vector<HandMoment> handMoments;
     std::vector<BodyMoment> bodyMoments;
 

@@ -1,3 +1,4 @@
+#include "Film/Kit/Materials/FloatImage.h"
 #include "Film/Takes/Vocalist/WindowShot.h"
 
 // Shots 080 to 086: his face from eyes to chin, turned to the picture's left, the
@@ -36,9 +37,20 @@ void blocking(double filmTime, StagePose& pose)
     how.manner.look = lens.eye - lens.right() * 0.14f;
     how.manner.turn = -14.f;
     how.manner.frown = 0.7f;
-    showSinger(pose,
-               room,
-               Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Around 105 he sings through his teeth, both rows of them seen.
+    auto baring = smoothStep(104.6f, 104.8f, static_cast<float>(filmTime))
+                  * smoothStep(105.6f, 105.4f, static_cast<float>(filmTime));
+    auto through = sung.face;
+    through.jawOpen = 0.03f + 0.1f * sung.face.jawOpen;
+    through.mouthWide = 0.f;
+    through.mouthRound = 0.15f;
+    through.upperLipRaise = 0.f;
+    through.lowerLipDrop = 0.45f;
+    through.teethBared = 0.8f;
+    sung.face = Characters::blend(sung.face, through, baring);
+    showSinger(pose, room, sung);
 }
 
 Look look()

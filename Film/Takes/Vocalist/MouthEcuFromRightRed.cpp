@@ -29,9 +29,13 @@ CameraPose camera(double)
 void openMouth(Characters::FacePose& face, double filmTime)
 {
     auto open = static_cast<float>(std::clamp((129.56 - filmTime) / 0.2, 0.0, 1.0));
-    face.jawOpen = std::max(face.jawOpen, 0.42f * open);
-    face.mouthRound = std::max(face.mouthRound, 0.5f * open);
-    face.mouthWide *= 1.f - open;
+    MouthFit::fit(face,
+                  filmTime,
+                  {.open = 1.5f - 0.7f * open,
+                   .least = 0.51f * open,
+                   .round = open,
+                   .wide = 1.f - open,
+                   .lips = 1.f - open});
 }
 
 void blocking(double filmTime, StagePose& pose)

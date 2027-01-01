@@ -14,37 +14,43 @@ namespace
 // shine: the material's factor makes the difference.
 constexpr auto poreRoughness = 0.7f;
 
+constexpr auto poreSize = Vec2 {0.12f, 0.12f};
+constexpr auto patchSize = Vec2 {0.35f, 0.35f};
+
+SurfaceTexel poresAt(const Vec2& uv)
+{
+    constexpr auto size = poreSize;
+    auto bent = Noise::warp(uv, {0.01f, 0.01f}, cellsOf(size, 0.006f), 2, 141);
+    auto cells = Noise::cellular(bent, cellsOf(size, 0.0012f), 142);
+    auto creases = Noise::cellular(bent, cellsOf(size, 0.0031f), 144);
+
+    // 0.3 to 0.5 mm across, and not everywhere as deep.
+    auto crowd = 0.65f + 0.35f * Noise::fractal(uv, cellsOf(size, 0.017f), 2, 145);
+    auto radius = 0.17f + 0.1f * cells.id;
+    auto pore = smoothStep(radius, 0.3f * radius, cells.nearest) * crowd;
+    auto lines = 0.6f * smoothStep(0.16f, 0.f, cells.border())
+                 + 0.4f * smoothStep(0.09f, 0.f, creases.border());
+    auto oil = Noise::fractal(uv, cellsOf(size, 0.02f), 3, 143);
+    auto grease = Noise::fractal(bent, cellsOf(size, 0.0045f), 3, 146, 0.6f);
+    auto lumps = Noise::fractal(uv, cellsOf(size, 0.0028f), 2, 147);
+
+    auto texel = SurfaceTexel {};
+    texel.roughness = poreRoughness - 0.16f * oil - 0.16f * grease + 0.13f * lines
+                      + 0.16f * pore;
+    texel.occlusion = 1.f - 0.4f * pore - 0.1f * lines;
+    texel.height = -0.000042f * pore - 0.000018f * lines + 0.00012f * oil
+                   + 0.00003f * lumps;
+    return texel;
+}
+
 SurfaceTextures poreTextures(StageBuilder& builder)
 {
     auto recipe = SurfaceRecipe {};
-    recipe.size = {0.12f, 0.12f};
+    recipe.size = poreSize;
     recipe.width = 1024;
     recipe.height = 1024;
     recipe.hasColour = false;
-    recipe.texel = [size = recipe.size](const Vec2& uv)
-    {
-        auto bent = Noise::warp(uv, {0.01f, 0.01f}, cellsOf(size, 0.006f), 2, 141);
-        auto cells = Noise::cellular(bent, cellsOf(size, 0.0012f), 142);
-        auto creases = Noise::cellular(bent, cellsOf(size, 0.0031f), 144);
-
-        // 0.3 to 0.5 mm across, and not everywhere as deep.
-        auto crowd = 0.65f + 0.35f * Noise::fractal(uv, cellsOf(size, 0.017f), 2, 145);
-        auto radius = 0.17f + 0.1f * cells.id;
-        auto pore = smoothStep(radius, 0.3f * radius, cells.nearest) * crowd;
-        auto lines = 0.6f * smoothStep(0.16f, 0.f, cells.border())
-                     + 0.4f * smoothStep(0.09f, 0.f, creases.border());
-        auto oil = Noise::fractal(uv, cellsOf(size, 0.02f), 3, 143);
-        auto grease = Noise::fractal(bent, cellsOf(size, 0.0045f), 3, 146, 0.6f);
-        auto lumps = Noise::fractal(uv, cellsOf(size, 0.0028f), 2, 147);
-
-        auto texel = SurfaceTexel {};
-        texel.roughness = poreRoughness - 0.16f * oil - 0.16f * grease
-                          + 0.13f * lines + 0.16f * pore;
-        texel.occlusion = 1.f - 0.4f * pore - 0.1f * lines;
-        texel.height = -0.000042f * pore - 0.000018f * lines + 0.00012f * oil
-                       + 0.00003f * lumps;
-        return texel;
-    };
+    recipe.texel = poresAt;
     return surfaceTextures(builder, textureKey("pores"), recipe);
 }
 
@@ -58,34 +64,39 @@ float veinsAt(const Vec2& uv, const Vec2& size)
     return smoothStep(0.055f, 0.f, std::abs(field)) * smoothStep(-0.05f, 0.3f, shown);
 }
 
+Vec3 patchesAt(const Vec2& uv, float variation)
+{
+    constexpr auto size = patchSize;
+    auto bent = Noise::warp(uv, {0.04f, 0.04f}, cellsOf(size, 0.07f), 2, 151);
+    auto blood = Noise::fractal(bent, cellsOf(size, 0.08f), 4, 152, 0.6f);
+    auto tan = Noise::fractal(bent, cellsOf(size, 0.12f), 3, 153);
+    auto spots = Noise::cellular(uv, cellsOf(size, 0.012f), 154);
+    auto freckle = spots.id > 0.8f ? smoothStep(0.16f, 0.04f, spots.nearest) : 0.f;
+
+    auto mottle = Noise::fractal(bent, cellsOf(size, 0.009f), 3, 158, 0.65f);
+    auto veins = veinsAt(uv, size);
+
+    // Blood takes away green and blue, sun a little of everything, and a
+    // vein is greener and darker than what is round it.
+    auto red = Vec3 {-0.02f, -0.26f, -0.3f} * (blood * variation);
+    auto brown = Vec3 {-0.2f, -0.26f, -0.32f} * (tan * variation);
+    auto small = Vec3 {-0.16f, -0.36f, -0.4f} * (mottle * variation);
+    auto vein = Vec3 {-0.2f, -0.1f, -0.08f} * (veins * variation);
+    auto spot = Vec3 {-0.2f, -0.32f, -0.4f} * (freckle * variation * 0.5f);
+    return Vec3 {1.f, 1.f, 1.f} + red + brown + small + vein + spot;
+}
+
 SurfaceTextures patchTextures(StageBuilder& builder, float variation)
 {
     auto recipe = SurfaceRecipe {};
-    recipe.size = {0.35f, 0.35f};
+    recipe.size = patchSize;
     recipe.hasSurface = false;
     recipe.hasNormal = false;
     recipe.isTinted = true;
-    recipe.texel = [size = recipe.size, variation](const Vec2& uv)
+    recipe.texel = [variation](const Vec2& uv)
     {
-        auto bent = Noise::warp(uv, {0.04f, 0.04f}, cellsOf(size, 0.07f), 2, 151);
-        auto blood = Noise::fractal(bent, cellsOf(size, 0.08f), 4, 152, 0.6f);
-        auto tan = Noise::fractal(bent, cellsOf(size, 0.12f), 3, 153);
-        auto spots = Noise::cellular(uv, cellsOf(size, 0.012f), 154);
-        auto freckle = spots.id > 0.8f ? smoothStep(0.16f, 0.04f, spots.nearest) : 0.f;
-
-        auto mottle = Noise::fractal(bent, cellsOf(size, 0.009f), 3, 158, 0.65f);
-        auto veins = veinsAt(uv, size);
-
-        // Blood takes away green and blue, sun a little of everything, and a
-        // vein is greener and darker than what is round it.
-        auto red = Vec3 {-0.02f, -0.26f, -0.3f} * (blood * variation);
-        auto brown = Vec3 {-0.2f, -0.26f, -0.32f} * (tan * variation);
-        auto small = Vec3 {-0.16f, -0.36f, -0.4f} * (mottle * variation);
-        auto vein = Vec3 {-0.2f, -0.1f, -0.08f} * (veins * variation);
-        auto spot = Vec3 {-0.2f, -0.32f, -0.4f} * (freckle * variation * 0.5f);
-
         auto texel = SurfaceTexel {};
-        texel.colour = Vec3 {1.f, 1.f, 1.f} + red + brown + small + vein + spot;
+        texel.colour = patchesAt(uv, variation);
         return texel;
     };
     return surfaceTextures(builder, textureKey("skin-patches", variation), recipe);
@@ -133,6 +144,17 @@ Material skin(StageBuilder& builder, const SkinSettings& settings)
     material.roughnessFactor = (0.68f - 0.27f * settings.shine) / poreRoughness;
     material.ior = 1.42f;
 
+    // The factor weakens the reflection from every side; the colour brings the
+    // one from the front back.
+    if (settings.grazing < 1.f)
+    {
+        auto share = std::max(settings.grazing, 0.05f);
+        auto specular = EACPModels::SpecularLayer {};
+        specular.factor = share;
+        specular.colourFactor = Vec3 {1.f, 1.f, 1.f} / share;
+        material.specular = specular;
+    }
+
     // The renderer scatters no light under the surface. A soft warm glow where
     // the skin turns away stands in for it, as fine hairs do on a real cheek.
     auto glow = EACPModels::SheenLayer {};
@@ -140,6 +162,27 @@ Material skin(StageBuilder& builder, const SkinSettings& settings)
     glow.roughnessFactor = 0.55f;
     material.sheen = glow;
     return material;
+}
+
+Material plainSkin(const Vec3& tone)
+{
+    auto material = dielectric("Skin", tone, 0.55f);
+    material.ior = 1.45f;
+
+    // Weaker than skin()'s: much of it looks like powder, or clay.
+    auto glow = EACPModels::SheenLayer {};
+    glow.colourFactor = tone * Vec3 {0.07f, 0.045f, 0.035f};
+    glow.roughnessFactor = 0.5f;
+    material.sheen = glow;
+    return material;
+}
+
+SurfaceTexel skinTexel(const Vec2& metres, float variation)
+{
+    auto texel = poresAt({metres.x / poreSize.x, metres.y / poreSize.y});
+    texel.colour =
+        patchesAt({metres.x / patchSize.x, metres.y / patchSize.y}, variation);
+    return texel;
 }
 
 Material lips(StageBuilder& builder, const Vec3& colour)

@@ -1,3 +1,4 @@
+#include "Film/Kit/Materials/FloatImage.h"
 #include "Film/Takes/Vocalist/MicrophoneShot.h"
 
 // Shot 073: into the lens before the foam of the east wall, the slim microphone
@@ -45,10 +46,15 @@ void blocking(double filmTime, StagePose& pose)
     how.manner.look = lens.eye;
     how.manner.tilt = -4.f;
     how.manner.frown = 0.3f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Quiet, his lips forward and apart, no wider than his nose and a bit.
+    auto quiet = smoothStep(0.45f, 0.15f, sung.face.jawOpen);
+    sung.face.jawOpen += 0.09f * quiet;
+    sung.face.lowerLipDrop *= 1.f - quiet;
+    sung.face.mouthWide *= 1.f - quiet;
+    sung.face.mouthRound = std::max(sung.face.mouthRound, 0.15f * quiet);
+    showSinger(pose, room, sung);
 }
 } // namespace
 

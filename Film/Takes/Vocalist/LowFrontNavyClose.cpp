@@ -50,12 +50,19 @@ void blocking(double filmTime, StagePose& pose)
 
     auto how = Performance::Singing {.mouth = singer.mouth, .mouthFreedom = 0.01f};
     how.manner.look = lens.eye;
-    how.manner.chinUp = -2.f;
+    how.manner.chinUp = 12.f;
     how.manner.tilt = 7.f;
     how.manner.frown = 0.3f;
-    showSinger(pose,
-               room,
-               Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Shot 091 is a shout; in 123 he rests, his lips shut.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.wide = 0.5f},
+                  {{.from = 116.15, .to = 116.45, .mouth = MouthFit::shout(1.15f)},
+                   {.from = 159.95, .to = 160.25, .mouth = {}},
+                   {.from = 161.55, .to = 161.85, .mouth = MouthFit::shout(0.3f)}});
+    showSinger(pose, room, sung);
 }
 } // namespace
 

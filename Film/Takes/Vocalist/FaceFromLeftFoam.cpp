@@ -55,10 +55,9 @@ void blocking(double filmTime, StagePose& pose)
     how.manner.tilt = -5.f;
     how.movement = 0.6f;
     how.manner.frown = 0.3f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+    MouthFit::fit(sung.face, filmTime, {.lids = 0.12f});
+    showSinger(pose, room, sung);
 }
 } // namespace
 

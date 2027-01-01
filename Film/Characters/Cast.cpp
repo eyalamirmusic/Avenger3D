@@ -251,6 +251,13 @@ FigureOptions castFigure(CastMember member)
     options.outfits = clothesOf(member);
     options.fingerThickness = fingersOf(member);
 
+    // The footage is often close to his hands, and they are lean.
+    if (member == CastMember::Guitarist)
+    {
+        options.handBoniness = 0.7f;
+        options.handVeins = 0.35f;
+    }
+
     auto sets = accessoriesOf(member);
     const auto& first = sets[0].worn;
     options.head.glasses = first.glasses;

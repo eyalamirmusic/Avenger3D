@@ -44,7 +44,7 @@ void blocking(double filmTime, StagePose& pose)
     useLiveRoom(pose, room, LiveRoomUse::Vocal);
 
     auto singer = WindowShot::placeSinger(
-        pose, room, lens, {.mouth = lens.pixel(495.f, 95.f, 0.7f), .light = 0.42f});
+        pose, room, lens, {.mouth = lens.pixel(495.f, 91.f, 0.7f), .light = 0.42f});
 
     constexpr auto measured = 0.735f;
     constexpr auto nearer = 0.62f;
@@ -73,10 +73,18 @@ void blocking(double filmTime, StagePose& pose)
     how.moments.add({.from = 121.6, .to = 122.6, .manner = smile});
     auto stare = Performance::SingerManner {.stare = 0.8f};
     how.moments.add({.from = 131.5, .to = 134.0, .ease = 0.2, .manner = stare});
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Shot 094 is sung with the teeth showing; from 095 on his lips are slack.
+    auto slack = filmTime > 123.6;
+    MouthFit::fit(
+        sung.face,
+        filmTime,
+        {.least = slack ? 0.16f : 0.f,
+         .round = slack ? 0.3f : 0.f,
+         .wide = slack ? 0.2f : 1.f},
+        {{.from = 121.25, .to = 121.5, .mouth = MouthFit::shout(0.7f, 0.5f)}});
+    showSinger(pose, room, sung);
 }
 } // namespace
 

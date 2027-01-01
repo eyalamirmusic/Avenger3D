@@ -53,10 +53,16 @@ void blocking(double filmTime, StagePose& pose)
     how.manner.look = lens().eye;
     how.manner.tilt = -14.f;
     how.manner.frown = 0.3f;
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // An open "ah" with no teeth, his eyes on the microphone.
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.wide = 0.f, .lips = 0.2f, .lids = 0.3f},
+                  {{.from = 135.3,
+                    .to = 135.6,
+                    .mouth = {.jawOpen = 0.5f, .mouthRound = 0.15f}}});
+    showSinger(pose, room, sung);
 }
 } // namespace
 

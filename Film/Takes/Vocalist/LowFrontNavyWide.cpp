@@ -63,11 +63,14 @@ void blocking(double filmTime, StagePose& pose)
 
     auto how = Performance::Singing {.mouth = singer.mouth, .mouthFreedom = 0.01f};
     how.manner.look = lens.eye;
-    how.manner.chinUp = -4.f;
+    how.manner.chinUp = 9.f;
     how.manner.tilt = -8.f;
     how.manner.frown = 0.3f;
-    how.manner.eyesShut = 0.25f;
     auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.wide = 0.5f},
+                  {{.from = 167.75, .to = 168.05, .mouth = MouthFit::shout(1.1f)}});
 
     // His left hand at the stand, only its fingers in the frame.
     auto wrist = lens.pixel(862.f, 340.f, 0.46f);

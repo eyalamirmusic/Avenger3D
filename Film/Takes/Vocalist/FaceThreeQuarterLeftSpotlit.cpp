@@ -75,10 +75,17 @@ void blocking(double filmTime, StagePose& pose)
         .look = singer.mouth + turnY(facing + 10.f) * Vec3 {0.f, -0.2f, 1.f},
         .eyesShut = 0.65f};
     how.moments.add({.from = 71.2, .to = 73.24, .ease = 0.3, .manner = down});
-    showSinger(
-        pose,
-        room,
-        Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // Shots 049 to 052: round, the lips over the teeth.
+    auto isRound = filmTime < 66.0;
+    MouthFit::fit(sung.face,
+                  filmTime,
+                  {.least = isRound ? 0.35f : 0.f,
+                   .round = isRound ? 0.5f : 0.f,
+                   .wide = isRound ? 0.f : 0.6f,
+                   .lips = isRound ? 0.2f : 0.6f});
+    showSinger(pose, room, sung);
 }
 
 Look look()

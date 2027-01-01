@@ -24,7 +24,7 @@ void blocking(double filmTime, StagePose& pose)
     auto singer = WindowShot::placeSinger(pose,
                                           room,
                                           lens,
-                                          {.mouth = lens.pixel(498.f, 410.f, 0.35f),
+                                          {.mouth = lens.pixel(548.f, 410.f, 0.35f),
                                            .turn = 30.f,
                                            .lean = 8.f,
                                            .light = 1.3f,
@@ -35,15 +35,17 @@ void blocking(double filmTime, StagePose& pose)
     how.intensity = 1.2f;
     how.manner.look = lens.eye + lens.right() * 0.2f - lens.up() * 0.05f;
     how.manner.turn = 13.f;
-    how.manner.frown = 0.5f;
+    how.manner.frown = 0.25f;
 
     // Into the lens at the very end.
     auto atLens = how.manner;
     atLens.look = lens.eye;
     how.moments.add({.from = 69.5, .to = 71.0, .ease = 0.2, .manner = atLens});
-    showSinger(pose,
-               room,
-               Performance::sing(room.performers.singer, singer.pose, filmTime, how));
+    auto sung = Performance::sing(room.performers.singer, singer.pose, filmTime, how);
+
+    // His upper teeth show as he opens his mouth, more than elsewhere.
+    sung.face.upperLipRaise += 0.45f * sung.face.jawOpen;
+    showSinger(pose, room, sung);
 }
 
 Look look()

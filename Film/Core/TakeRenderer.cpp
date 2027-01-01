@@ -22,12 +22,22 @@ struct StageOnGpu
     {
     }
 
-    void light(const StageLighting& lighting)
+    void light(const StageLighting& lighting, bool tracesShadows)
     {
+        auto lights = punctualLights(lighting);
+
+        // A spot with a size looks for what shades it in only a few texels of its
+        // shadow map. Where those miss, whole texels stay lit: pale blocks on an
+        // arm. Without one it reads the map with the filter of softenedShadows().
+        if (!tracesShadows)
+            for (auto& light: lights)
+                if (light.type == LightType::Spot)
+                    light.size = 0.f;
+
         // A stage without lights of its own keeps the renderer's stand-ins.
         // The frame holds on to the buffers of the panels drawn before.
         if (!model.usesDefaultLightRig)
-            replaceLights(model, punctualLights(lighting));
+            replaceLights(model, lights);
 
         for (auto material: changedGlows)
         {
@@ -96,6 +106,19 @@ Blocks::DepthOfFieldSettings lensFor(const Focus& focus,
     return lens;
 }
 
+// The widest filter whose nine samples still overlap: a spot 1.5 m away gets an
+// edge some 2 cm soft. It needs more room above the surface, or the joints of a
+// finger shade themselves: the finer map keeps that room near a centimetre.
+ShadowSettings softenedShadows()
+{
+    auto shadows = ShadowSettings {};
+    shadows.enabled = true;
+    shadows.spotMapSize = 2048;
+    shadows.filterStep = 2.f;
+    shadows.normalOffset = 4.f;
+    return shadows;
+}
+
 // A bounced ray that finds a spot close to a lamp is far brighter than the rest.
 // Where something moves, a pixel has no earlier frames to average it with, and it
 // stays a white dot: on playing hands, and on the keys beside them.
@@ -144,7 +167,7 @@ RenderOptions renderOptionsFor(const Look& look,
     options.tonemapper =
         look.filmicTone ? Tonemapper::AcesHill : Tonemapper::KhronosPbrNeutral;
     options.multiscatterSpecular = true;
-    options.shadows.enabled = true;
+    options.shadows = softenedShadows();
 
     options.bloom.enabled = look.bloom > 0.f;
     options.bloom.intensity = look.bloom;
@@ -241,7 +264,7 @@ void TakeRenderer::render(eacp::GPU::Frame& frame,
         && isLightingCut(*lastLighting, now.lighting, options.rtShadows))
         cut();
 
-    gpuStage->light(now.lighting);
+    gpuStage->light(now.lighting, options.rtShadows);
     lastLighting = std::move(now.lighting);
 
     pose.update(std::move(now.pose));
